@@ -67,3 +67,17 @@ def test_from_csv(tmp_path: Path) -> None:
     catalog = ReagentCatalog.from_csv(path)
     assert len(catalog) == 2
     assert catalog.get("additive", "3,5-dimethylisoxazole").smiles == "Cc1onc(C)c1"
+
+
+@pytest.mark.parametrize("name", ["xphos", "  XPhos ", "XPHOS"])
+def test_get_ignores_case_and_whitespace(catalog: ReagentCatalog, name: str) -> None:
+    assert catalog.get("ligand", name).name == "XPhos"
+
+
+def test_rejects_names_differing_only_in_case() -> None:
+    reagents = [
+        Reagent(role="ligand", name="XPhos", smiles="CC"),
+        Reagent(role="ligand", name="xphos", smiles="CC"),
+    ]
+    with pytest.raises(ValueError, match="duplicate"):
+        ReagentCatalog(reagents)

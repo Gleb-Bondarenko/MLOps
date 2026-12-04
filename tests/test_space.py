@@ -59,3 +59,19 @@ def test_index_of_unknown_reagent(space: ReactionSpace) -> None:
     )
     with pytest.raises(KeyError):
         space.index(conditions)
+
+
+def test_index_accepts_names_in_any_case(space: ReactionSpace) -> None:
+    typed = Conditions(
+        aryl_halide=" 2-Bromopyridine",
+        ligand="xphos",
+        base="mtbd ",
+        additive="3-METHYLISOXAZOLE",
+    )
+    canonical = Conditions(
+        aryl_halide="2-bromopyridine",
+        ligand="XPhos",
+        base="MTBD",
+        additive="3-methylisoxazole",
+    )
+    assert space.index(typed) == space.index(canonical)
