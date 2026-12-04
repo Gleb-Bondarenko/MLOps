@@ -31,7 +31,11 @@ MLOps/
 ├── .python-version         # Python version used by uv
 ├── src/hte_lab/            # project package
 │   ├── cli.py              # command-line entry point
-│   └── metrics.py          # campaign metrics
+│   ├── metrics.py          # campaign metrics
+│   ├── reagents.py         # reagent catalog: names and SMILES by role
+│   ├── space.py            # reaction space: all reagent combinations
+│   └── resources/
+│       └── reagents.csv    # 45 reagents of the original screen
 ├── tests/                  # pytest test suite
 └── reports/                # one report per homework
 ```
