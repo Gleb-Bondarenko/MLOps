@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from hte-lab!")
+"""Virtual high-throughput experimentation lab for Buchwald-Hartwig yields."""
