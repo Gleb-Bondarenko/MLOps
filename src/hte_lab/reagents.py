@@ -30,14 +30,17 @@ class ReagentCatalog:
 
     def __init__(self, reagents: Iterable[Reagent]) -> None:
         self._by_role: dict[str, dict[str, Reagent]] = {role: {} for role in ROLES}
+        self._lookup: dict[str, dict[str, Reagent]] = {role: {} for role in ROLES}
         for reagent in reagents:
             if reagent.role not in self._by_role:
                 raise ValueError(f"unknown role: {reagent.role!r}")
             if not reagent.name or not reagent.smiles:
                 raise ValueError(f"reagent without name or SMILES: {reagent!r}")
-            if reagent.name in self._by_role[reagent.role]:
+            key = _normalize(reagent.name)
+            if key in self._lookup[reagent.role]:
                 raise ValueError(f"duplicate {reagent.role}: {reagent.name!r}")
             self._by_role[reagent.role][reagent.name] = reagent
+            self._lookup[reagent.role][key] = reagent
 
     @classmethod
     def from_csv(cls, path: str | Path) -> Self:
@@ -57,15 +60,19 @@ class ReagentCatalog:
         return list(self._reagents_of(role))
 
     def get(self, role: str, name: str) -> Reagent:
-        """Find a reagent by role and exact name.
+        """Find a reagent by role and name.
+
+        Names match regardless of letter case and extra whitespace, so
+        ``" xphos "`` finds ``"XPhos"``.
 
         Raises:
             KeyError: If the role or the reagent is unknown.
         """
-        reagents = self._reagents_of(role)
-        if name not in reagents:
+        self._reagents_of(role)
+        reagent = self._lookup[role].get(_normalize(name))
+        if reagent is None:
             raise KeyError(f"unknown {role}: {name!r}")
-        return reagents[name]
+        return reagent
 
     def __len__(self) -> int:
         return sum(len(reagents) for reagents in self._by_role.values())
@@ -74,6 +81,11 @@ class ReagentCatalog:
         if role not in self._by_role:
             raise KeyError(f"unknown role: {role!r}")
         return self._by_role[role]
+
+
+def _normalize(name: str) -> str:
+    """Collapse whitespace and ignore letter case when comparing names."""
+    return " ".join(name.split()).casefold()
 
 
 def _read_reagents(lines: Iterable[str]) -> list[Reagent]:
