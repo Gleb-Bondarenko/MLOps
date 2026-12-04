@@ -37,6 +37,7 @@ MLOps/
 │   └── resources/
 │       └── reagents.csv    # 45 reagents of the original screen
 ├── tests/                  # pytest test suite
+├── scripts/                # one-off data scripts (fetch_reagents.py)
 └── reports/                # one report per homework
 ```
 
@@ -45,7 +46,7 @@ MLOps/
 | # | Topic | Status | Report |
 |---|---|---|---|
 | 1 | Project setup: uv, Ruff, ty, pytest | Done | [reports/hw1.md](reports/hw1.md) |
-| 2 | Git branching with Gitflow | Planned | — |
+| 2 | Git branching with Gitflow | Done | [reports/hw2.md](reports/hw2.md) |
 | 3 | Data and pipeline versioning with DVC | Planned | — |
 | 4 | Testing the ML pipeline | Planned | — |
 | 5 | Experiment tracking with MLflow | Planned | — |
