@@ -1,10 +1,11 @@
 {
   "plates": [
     1,
-    2
+    2,
+    3
   ],
-  "wells": 3063,
-  "reactions": 2692,
-  "train": 2154,
-  "test": 538
+  "wells": 4599,
+  "reactions": 4132,
+  "train": 3306,
+  "test": 826
 }
