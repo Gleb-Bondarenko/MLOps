@@ -5,9 +5,9 @@ stages:
     deps:
     - path: data/plates
       hash: md5
-      md5: cf1a49029c5f3e21e09c188ed156c814.dir
-      size: 399697
-      nfiles: 1
+      md5: 64865a7a262bf81dc96c2e8a4a19eaa2.dir
+      size: 807784
+      nfiles: 2
     - path: src/hte_lab/pipeline/config.py
       hash: md5
       md5: b0a4a7bbd66b89b14234b3309555c0df
@@ -36,23 +36,23 @@ stages:
     outs:
     - path: data/prepared/summary.json
       hash: md5
-      md5: 49c63db4921ae7f241746eb9dee9bebd
-      size: 98
+      md5: a3e92ca09e0b8bd661c6577d270908bd
+      size: 105
     - path: data/prepared/test.csv
       hash: md5
-      md5: 967673b1ead2ca65532823092548d903
-      size: 20602
+      md5: b8a7bb40dca3eb1f94dd873cd5e906d4
+      size: 44581
     - path: data/prepared/train.csv
       hash: md5
-      md5: 2debac597e0a0a7d4fca968f52a3548e
-      size: 82496
+      md5: ca87057babec19ae51d05d844fdec07d
+      size: 177778
   train:
     cmd: uv run python -m hte_lab.pipeline.train
     deps:
     - path: data/prepared/train.csv
       hash: md5
-      md5: 2debac597e0a0a7d4fca968f52a3548e
-      size: 82496
+      md5: ca87057babec19ae51d05d844fdec07d
+      size: 177778
     - path: src/hte_lab/pipeline/config.py
       hash: md5
       md5: b0a4a7bbd66b89b14234b3309555c0df
@@ -68,19 +68,19 @@ stages:
     outs:
     - path: models/baseline.joblib
       hash: md5
-      md5: ddb0e50b0b3b2f537a2ed4a4564f4a67
-      size: 3668
+      md5: cad9477b5c16be851ba95526b7565a97
+      size: 3956
   evaluate:
     cmd: uv run python -m hte_lab.pipeline.evaluate
     deps:
     - path: data/prepared/test.csv
       hash: md5
-      md5: 967673b1ead2ca65532823092548d903
-      size: 20602
+      md5: b8a7bb40dca3eb1f94dd873cd5e906d4
+      size: 44581
     - path: models/baseline.joblib
       hash: md5
-      md5: ddb0e50b0b3b2f537a2ed4a4564f4a67
-      size: 3668
+      md5: cad9477b5c16be851ba95526b7565a97
+      size: 3956
     - path: src/hte_lab/metrics.py
       hash: md5
       md5: 712d8374c333f306e4eae0164283bfbc
@@ -96,5 +96,5 @@ stages:
     outs:
     - path: metrics/baseline.json
       hash: md5
-      md5: a2d6beac0e31ad768afb12f8b809294d
-      size: 78
+      md5: 287b9551869fceab97e9f39c6cf7e76b
+      size: 80
