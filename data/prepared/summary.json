@@ -1,0 +1,9 @@
+{
+  "plates": [
+    1
+  ],
+  "wells": 1527,
+  "reactions": 1252,
+  "train": 1002,
+  "test": 250
+}

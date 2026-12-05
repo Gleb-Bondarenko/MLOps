@@ -1,0 +1,42 @@
+stages:
+  prepare:
+    cmd: uv run python -m hte_lab.pipeline.prepare
+    deps:
+      - data/plates
+      - src/hte_lab/pipeline/prepare.py
+      - src/hte_lab/pipeline/config.py
+      - src/hte_lab/reagents.py
+      - src/hte_lab/space.py
+      - src/hte_lab/resources/reagents.csv
+    params:
+      - prepare
+    outs:
+      - data/prepared/train.csv
+      - data/prepared/test.csv
+    metrics:
+      - data/prepared/summary.json:
+          cache: false
+
+  train:
+    cmd: uv run python -m hte_lab.pipeline.train
+    deps:
+      - data/prepared/train.csv
+      - src/hte_lab/pipeline/train.py
+      - src/hte_lab/pipeline/config.py
+    params:
+      - train
+    outs:
+      - models/baseline.joblib
+
+  evaluate:
+    cmd: uv run python -m hte_lab.pipeline.evaluate
+    deps:
+      - models/baseline.joblib
+      - data/prepared/test.csv
+      - src/hte_lab/pipeline/evaluate.py
+      - src/hte_lab/metrics.py
+    params:
+      - evaluate
+    metrics:
+      - metrics/baseline.json:
+          cache: false
