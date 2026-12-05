@@ -1,0 +1,100 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: uv run python -m hte_lab.pipeline.prepare
+    deps:
+    - path: data/plates
+      hash: md5
+      md5: cc1371bde2c411fa1de677044c49d0a5.dir
+      size: 1247264
+      nfiles: 3
+    - path: src/hte_lab/pipeline/config.py
+      hash: md5
+      md5: b0a4a7bbd66b89b14234b3309555c0df
+      size: 868
+    - path: src/hte_lab/pipeline/prepare.py
+      hash: md5
+      md5: 389ae46534962712d0eccfe488a08438
+      size: 4350
+    - path: src/hte_lab/reagents.py
+      hash: md5
+      md5: 0e334d7b261d0525f955aee18736ff11
+      size: 3504
+    - path: src/hte_lab/resources/reagents.csv
+      hash: md5
+      md5: 98d85232130ba7726b97e2d780512ce7
+      size: 2529
+    - path: src/hte_lab/space.py
+      hash: md5
+      md5: 8679e613b74bd856c16880d8c8f66664
+      size: 2470
+    params:
+      params.yaml:
+        prepare:
+          test_size: 0.2
+          seed: 42
+    outs:
+    - path: data/prepared/summary.json
+      hash: md5
+      md5: 8a279cc951423230baf9fa68035b464b
+      size: 112
+    - path: data/prepared/test.csv
+      hash: md5
+      md5: 0930e2179981ee7222191365b5adc11a
+      size: 72163
+    - path: data/prepared/train.csv
+      hash: md5
+      md5: 46960c457a080a10f671d395e52bd027
+      size: 285246
+  train:
+    cmd: uv run python -m hte_lab.pipeline.train
+    deps:
+    - path: data/prepared/train.csv
+      hash: md5
+      md5: 46960c457a080a10f671d395e52bd027
+      size: 285246
+    - path: src/hte_lab/pipeline/config.py
+      hash: md5
+      md5: b0a4a7bbd66b89b14234b3309555c0df
+      size: 868
+    - path: src/hte_lab/pipeline/train.py
+      hash: md5
+      md5: 2e3d1e1ed8a410f70f67f39cbc01281f
+      size: 1407
+    params:
+      params.yaml:
+        train:
+          alpha: 1.0
+    outs:
+    - path: models/baseline.joblib
+      hash: md5
+      md5: 829b4c6dfca860c6661cd7140384fea4
+      size: 4324
+  evaluate:
+    cmd: uv run python -m hte_lab.pipeline.evaluate
+    deps:
+    - path: data/prepared/test.csv
+      hash: md5
+      md5: 0930e2179981ee7222191365b5adc11a
+      size: 72163
+    - path: models/baseline.joblib
+      hash: md5
+      md5: 829b4c6dfca860c6661cd7140384fea4
+      size: 4324
+    - path: src/hte_lab/metrics.py
+      hash: md5
+      md5: 712d8374c333f306e4eae0164283bfbc
+      size: 2264
+    - path: src/hte_lab/pipeline/evaluate.py
+      hash: md5
+      md5: 3b70dbf9976c3d5a8e5bd484efc0e1ff
+      size: 1833
+    params:
+      params.yaml:
+        evaluate:
+          top_fraction: 0.1
+    outs:
+    - path: metrics/baseline.json
+      hash: md5
+      md5: bba7835fdcaad4e3abc1a5db8f377a14
+      size: 80

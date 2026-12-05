@@ -29,15 +29,25 @@ MLOps/
 ├── pyproject.toml          # project metadata, dependencies, tool settings
 ├── uv.lock                 # pinned dependency versions
 ├── .python-version         # Python version used by uv
+├── .dvc/config             # DVC settings: Backblaze B2 remote
+├── dvc.yaml                # pipeline: prepare -> train -> evaluate
+├── dvc.lock                # hashes of the last pipeline run
+├── params.yaml             # pipeline parameters
 ├── src/hte_lab/            # project package
 │   ├── cli.py              # command-line entry point
 │   ├── metrics.py          # campaign metrics
 │   ├── reagents.py         # reagent catalog: names and SMILES by role
 │   ├── space.py            # reaction space: all reagent combinations
+│   ├── pipeline/           # pipeline stages: prepare, train, evaluate
 │   └── resources/
 │       └── reagents.csv    # 45 reagents of the original screen
+├── data/
+│   ├── plates.dvc          # pointer to the raw plate files stored with DVC
+│   └── prepared/           # train/test split (DVC) and data summary (Git)
+├── models/                 # trained models (DVC)
+├── metrics/                # model metrics (Git)
+├── scripts/                # data download scripts
 ├── tests/                  # pytest test suite
-├── scripts/                # one-off data scripts (fetch_reagents.py)
 └── reports/                # one report per homework
 ```
 
@@ -47,7 +57,7 @@ MLOps/
 |---|---|---|---|
 | 1 | Project setup: uv, Ruff, ty, pytest | Done | [reports/hw1.md](reports/hw1.md) |
 | 2 | Git branching with Gitflow | Done | [reports/hw2.md](reports/hw2.md) |
-| 3 | Data and pipeline versioning with DVC | Planned | — |
+| 3 | Data and pipeline versioning with DVC | Done | [reports/hw3.md](reports/hw3.md) |
 | 4 | Testing the ML pipeline | Planned | — |
 | 5 | Experiment tracking with MLflow | Planned | — |
 | 6 | DVC experiments and profiling | Planned | — |
@@ -70,4 +80,23 @@ uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 uv run ty check
+```
+
+## Reproduce the pipeline
+
+The data, prepared splits and trained model are stored in a private
+Backblaze B2 bucket. With access keys, pull them from the DVC remote:
+
+```bash
+uv run dvc pull
+```
+
+Without access, rebuild everything from the public source. The download is
+pinned to one commit, so the files are byte-for-byte identical to the
+versioned ones and DVC recognises them by hash:
+
+```bash
+uv run python scripts/fetch_plates.py --plates 1 2 3
+uv run dvc repro
+uv run dvc metrics show
 ```

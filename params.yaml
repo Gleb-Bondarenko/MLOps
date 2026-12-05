@@ -1,0 +1,9 @@
+prepare:
+  test_size: 0.2
+  seed: 42
+
+train:
+  alpha: 1.0
+
+evaluate:
+  top_fraction: 0.1
