@@ -12,6 +12,57 @@ The chemistry is deliberately simple: the point of the repository is the
 engineering around the model — environment management, data versioning,
 experiment tracking, model registry, containers, Kubernetes and CI.
 
+## How it works
+
+The lab runs as a loop. A virtual HTE lab replays the original screen one
+plate at a time; every new plate becomes a new version of the data, the
+pipeline retrains the yield model, and a planner will use its predictions to
+choose the next reactions. Dashed parts are planned for later homework.
+
+```mermaid
+flowchart LR
+    lab["Virtual HTE lab<br/>replays the original screen"] -->|"new plate of results"| data[("Versioned data<br/>DVC + Backblaze B2")]
+    data --> pipeline["Training pipeline<br/>prepare → train → evaluate"]
+    pipeline --> model["Yield model"]
+    model -->|"predicted yields"| planner["Experiment planner"]
+    planner -->|"next reactions to run"| lab
+    classDef planned stroke-dasharray: 5 5
+    class planner planned
+```
+
+### Data pipeline
+
+Raw plates are downloaded from the original publication at a pinned commit and
+versioned with DVC. Three stages turn them into a model and its metrics; DVC
+re-runs only the stages whose code, data or parameters changed.
+
+```mermaid
+flowchart LR
+    src["doylelab/rxnpredict<br/>pinned commit"] -->|"fetch_plates.py"| plates["data/plates/<br/>plate1–3.csv"]
+    plates --> prepare("prepare<br/>clean · index · split")
+    catalog["Reagent catalog<br/>45 reagents"] --> prepare
+    prepare --> splits["train.csv<br/>test.csv"]
+    splits --> train("train<br/>ridge baseline")
+    train --> modelfile["baseline.joblib"]
+    modelfile --> evaluate("evaluate")
+    splits --> evaluate
+    evaluate --> metrics["metrics/<br/>baseline.json"]
+    params[("params.yaml")] -.-> prepare & train & evaluate
+```
+
+### Model input
+
+Each reaction is described by its four reagents. The baseline turns them into
+45 binary features, one per reagent, so every reagent adds a fixed amount to
+the predicted yield.
+
+```mermaid
+flowchart LR
+    r["One reaction<br/>aryl halide · ligand · base · additive"] --> oh["One-hot encoding<br/>45 binary features"]
+    oh --> m["Ridge regression<br/>one weight per reagent"]
+    m --> y["Predicted yield, %"]
+```
+
 ## Data
 
 The project uses the Buchwald–Hartwig HTE dataset of Ahneman et al.,
