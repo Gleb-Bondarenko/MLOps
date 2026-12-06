@@ -34,10 +34,11 @@ def load_params(section: str, path: Path = PARAMS_PATH) -> dict[str, Any]:
 
 
 def read_table(path: Path) -> pd.DataFrame:
-    """Read a CSV file with exact float parsing.
+    """Read a pipeline CSV file.
 
-    ``round_trip`` parses every number to exactly the float it was written
-    from, so the tables, and the DVC hashes of everything built from them, do
-    not depend on the pandas version.
+    Since pandas 3.1 the parser reads every number to exactly the float it was
+    written from (pyproject.toml requires pandas>=3.1), so tables built from
+    these files, and their DVC hashes, are the same on every machine.
+    tests/test_config.py guards this.
     """
-    return pd.read_csv(path, float_precision="round_trip")
+    return pd.read_csv(path)
