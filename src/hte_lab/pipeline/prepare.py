@@ -18,7 +18,9 @@ from hte_lab.pipeline.config import (
     TEST_PATH,
     TRAIN_PATH,
     load_params,
+    read_table,
 )
+
 from hte_lab.reagents import ROLES, ReagentCatalog
 from hte_lab.space import Conditions, ReactionSpace
 
@@ -30,7 +32,7 @@ def load_plates(plates_dir: Path) -> pd.DataFrame:
     files = sorted(plates_dir.glob("plate*.csv"))
     if not files:
         raise FileNotFoundError(f"no plate files in {plates_dir}")
-    return pd.concat([pd.read_csv(file) for file in files], ignore_index=True)
+    return pd.concat([read_table(file) for file in files], ignore_index=True)
 
 
 def clean_reactions(raw: pd.DataFrame, catalog: ReagentCatalog) -> pd.DataFrame:

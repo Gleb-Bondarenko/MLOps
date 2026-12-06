@@ -5,5 +5,14 @@ prepare:
 train:
   alpha: 1.0
 
+mlp:
+  hidden_sizes: [128, 64]
+  dropout: 0.1
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  epochs: 200
+  seed: 42
+
 evaluate:
   top_fraction: 0.1
