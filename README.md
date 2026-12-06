@@ -33,8 +33,10 @@ flowchart LR
 ### Data pipeline
 
 Raw plates are downloaded from the original publication at a pinned commit and
-versioned with DVC. Three stages turn them into a model and its metrics; DVC
-re-runs only the stages whose code, data or parameters changed.
+versioned with DVC. The pipeline trains two models on the same split — an
+additive ridge baseline and a neural network — and evaluates both on the same
+test set. Every stage reads its own section of `params.yaml`; DVC re-runs only
+the stages whose code, data or parameters changed.
 
 ```mermaid
 flowchart LR
@@ -43,25 +45,42 @@ flowchart LR
     catalog["Reagent catalog<br/>45 reagents"] --> prepare
     prepare --> splits["train.csv<br/>test.csv"]
     splits --> train("train<br/>ridge baseline")
-    train --> modelfile["baseline.joblib"]
-    modelfile --> evaluate("evaluate")
-    splits --> evaluate
-    evaluate --> metrics["metrics/<br/>baseline.json"]
-    params[("params.yaml")] -.-> prepare & train & evaluate
+    splits --> train_mlp("train_mlp<br/>PyTorch MLP")
+    train --> baseline["baseline.joblib"]
+    train_mlp --> mlp["mlp.pt"]
+    baseline --> evaluate("evaluate")
+    mlp --> evaluate_mlp("evaluate_mlp")
+    evaluate --> m1["metrics/<br/>baseline.json"]
+    evaluate_mlp --> m2["metrics/<br/>mlp.json"]
 ```
 
 ### Model input
 
-Each reaction is described by its four reagents. The baseline turns them into
-45 binary features, one per reagent, so every reagent adds a fixed amount to
-the predicted yield.
+Each reaction is described by its four reagents, encoded as 45 binary
+features, one per reagent. The baseline gives every reagent a fixed
+contribution to the yield; the neural network's hidden layers also learn
+interactions, such as a ligand that works well only with aryl iodides.
 
 ```mermaid
 flowchart LR
     r["One reaction<br/>aryl halide · ligand · base · additive"] --> oh["One-hot encoding<br/>45 binary features"]
-    oh --> m["Ridge regression<br/>one weight per reagent"]
-    m --> y["Predicted yield, %"]
+    oh --> ridge["Ridge baseline<br/>one weight per reagent"]
+    oh --> mlp["MLP 45 → 128 → 64 → 1<br/>learns reagent interactions"]
+    ridge --> y["Predicted yield, %"]
+    mlp --> y
 ```
+
+## Current results
+
+All three plates, random 80/20 split (3,306 train / 826 test reactions):
+
+| Model | RMSE, % | MAE, % | R² | Top-10% recall |
+|---|---|---|---|---|
+| Ridge baseline | 14.91 | 11.99 | 0.707 | 0.651 |
+| MLP (PyTorch) | **5.09** | **3.60** | **0.966** | **0.892** |
+
+Top-10% recall: if only the test reactions the model ranks in its top 10%
+were run, the share of the truly best 10% that would be found.
 
 ## Data
 
@@ -81,7 +100,7 @@ MLOps/
 ├── uv.lock                 # pinned dependency versions
 ├── .python-version         # Python version used by uv
 ├── .dvc/config             # DVC settings: Backblaze B2 remote
-├── dvc.yaml                # pipeline: prepare -> train -> evaluate
+├── dvc.yaml                # pipeline: prepare -> train / train_mlp -> evaluate
 ├── dvc.lock                # hashes of the last pipeline run
 ├── params.yaml             # pipeline parameters
 ├── src/hte_lab/            # project package
@@ -89,16 +108,18 @@ MLOps/
 │   ├── metrics.py          # campaign metrics
 │   ├── reagents.py         # reagent catalog: names and SMILES by role
 │   ├── space.py            # reaction space: all reagent combinations
-│   ├── pipeline/           # pipeline stages: prepare, train, evaluate
+│   ├── features.py         # one-hot encoding of reactions
+│   ├── model.py            # PyTorch MLP: dataset, network, training loop
+│   ├── pipeline/           # pipeline stages
 │   └── resources/
 │       └── reagents.csv    # 45 reagents of the original screen
 ├── data/
 │   ├── plates.dvc          # pointer to the raw plate files stored with DVC
 │   └── prepared/           # train/test split (DVC) and data summary (Git)
 ├── models/                 # trained models (DVC)
-├── metrics/                # model metrics (Git)
+├── metrics/                # model metrics and training curve (Git)
 ├── scripts/                # data download scripts
-├── tests/                  # pytest test suite
+├── tests/                  # unit, integration and e2e tests
 └── reports/                # one report per homework
 ```
 
@@ -109,7 +130,7 @@ MLOps/
 | 1 | Project setup: uv, Ruff, ty, pytest | Done | [reports/hw1.md](reports/hw1.md) |
 | 2 | Git branching with Gitflow | Done | [reports/hw2.md](reports/hw2.md) |
 | 3 | Data and pipeline versioning with DVC | Done | [reports/hw3.md](reports/hw3.md) |
-| 4 | Testing the ML pipeline | Planned | — |
+| 4 | Testing the ML pipeline | Done | [reports/hw4.md](reports/hw4.md) |
 | 5 | Experiment tracking with MLflow | Planned | — |
 | 6 | DVC experiments and profiling | Planned | — |
 | 7 | Model registry and ONNX export | Planned | — |
@@ -127,15 +148,24 @@ version and all dependencies from `uv.lock`.
 ```bash
 uv sync
 uv run hte-lab
-uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 uv run ty check
 ```
 
+Tests are marked by level; the full run also measures coverage and fails
+below 85%:
+
+```bash
+uv run pytest                          # all tests with coverage
+uv run pytest -m unit --no-cov         # one function or class at a time
+uv run pytest -m integration --no-cov  # pipeline stages on files
+uv run pytest -m e2e --no-cov          # the whole dvc.yaml pipeline
+```
+
 ## Reproduce the pipeline
 
-The data, prepared splits and trained model are stored in a private
+The data, prepared splits and trained models are stored in a private
 Backblaze B2 bucket. With access keys, pull them from the DVC remote:
 
 ```bash
