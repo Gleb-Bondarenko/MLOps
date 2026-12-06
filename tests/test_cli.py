@@ -4,6 +4,7 @@ from hte_lab.cli import main
 
 pytestmark = pytest.mark.unit
 
+
 def test_main_prints_recall(capsys: pytest.CaptureFixture[str]) -> None:
     main()
     output = capsys.readouterr().out
