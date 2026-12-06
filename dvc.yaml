@@ -29,7 +29,7 @@ stages:
       - models/baseline.joblib
 
   evaluate:
-    cmd: uv run python -m hte_lab.pipeline.evaluate
+    cmd: uv run python -m hte_lab.pipeline.evaluate baseline
     deps:
       - models/baseline.joblib
       - data/prepared/test.csv
@@ -39,4 +39,37 @@ stages:
       - evaluate
     metrics:
       - metrics/baseline.json:
+          cache: false
+
+  train_mlp:
+    cmd: uv run python -m hte_lab.pipeline.train_mlp
+    deps:
+      - data/prepared/train.csv
+      - src/hte_lab/pipeline/train_mlp.py
+      - src/hte_lab/pipeline/config.py
+      - src/hte_lab/model.py
+      - src/hte_lab/features.py
+    params:
+      - mlp
+    outs:
+      - models/mlp.pt
+    plots:
+      - metrics/mlp_training.csv:
+          cache: false
+          x: epoch
+          y: loss
+
+  evaluate_mlp:
+    cmd: uv run python -m hte_lab.pipeline.evaluate mlp
+    deps:
+      - models/mlp.pt
+      - data/prepared/test.csv
+      - src/hte_lab/pipeline/evaluate.py
+      - src/hte_lab/model.py
+      - src/hte_lab/features.py
+      - src/hte_lab/metrics.py
+    params:
+      - evaluate
+    metrics:
+      - metrics/mlp.json:
           cache: false

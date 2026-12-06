@@ -6,6 +6,8 @@ from hte_lab.pipeline.train import build_model
 from hte_lab.reagents import ReagentCatalog
 from hte_lab.space import ReactionSpace
 
+pytestmark = pytest.mark.unit
+
 LIGAND_EFFECT = {
     "XPhos": 5.0,
     "t-BuXPhos": 15.0,

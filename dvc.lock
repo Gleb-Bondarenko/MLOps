@@ -10,12 +10,12 @@ stages:
       nfiles: 3
     - path: src/hte_lab/pipeline/config.py
       hash: md5
-      md5: b0a4a7bbd66b89b14234b3309555c0df
-      size: 868
+      md5: 86208c51aa6c152b99beb594f91cb6ca
+      size: 1394
     - path: src/hte_lab/pipeline/prepare.py
       hash: md5
-      md5: 389ae46534962712d0eccfe488a08438
-      size: 4350
+      md5: 879b6775193286ffe14145bed9985e45
+      size: 4247
     - path: src/hte_lab/reagents.py
       hash: md5
       md5: 0e334d7b261d0525f955aee18736ff11
@@ -55,12 +55,12 @@ stages:
       size: 285246
     - path: src/hte_lab/pipeline/config.py
       hash: md5
-      md5: b0a4a7bbd66b89b14234b3309555c0df
-      size: 868
+      md5: 86208c51aa6c152b99beb594f91cb6ca
+      size: 1394
     - path: src/hte_lab/pipeline/train.py
       hash: md5
-      md5: 2e3d1e1ed8a410f70f67f39cbc01281f
-      size: 1407
+      md5: 3cecd03c1b0edaca08719a941b0b9ca2
+      size: 1414
     params:
       params.yaml:
         train:
@@ -71,7 +71,7 @@ stages:
       md5: 829b4c6dfca860c6661cd7140384fea4
       size: 4324
   evaluate:
-    cmd: uv run python -m hte_lab.pipeline.evaluate
+    cmd: uv run python -m hte_lab.pipeline.evaluate baseline
     deps:
     - path: data/prepared/test.csv
       hash: md5
@@ -87,8 +87,8 @@ stages:
       size: 2264
     - path: src/hte_lab/pipeline/evaluate.py
       hash: md5
-      md5: 3b70dbf9976c3d5a8e5bd484efc0e1ff
-      size: 1833
+      md5: 1b8fa8fb8cd5361e32d146892d64dd44
+      size: 2914
     params:
       params.yaml:
         evaluate:
@@ -98,3 +98,83 @@ stages:
       hash: md5
       md5: bba7835fdcaad4e3abc1a5db8f377a14
       size: 80
+  train_mlp:
+    cmd: uv run python -m hte_lab.pipeline.train_mlp
+    deps:
+    - path: data/prepared/train.csv
+      hash: md5
+      md5: 46960c457a080a10f671d395e52bd027
+      size: 285246
+    - path: src/hte_lab/features.py
+      hash: md5
+      md5: 3f193d0bd27d9d3abbe5a4290ab89f41
+      size: 1827
+    - path: src/hte_lab/model.py
+      hash: md5
+      md5: ebbe1a8975e23b25f5ae6238785fd1e1
+      size: 7501
+    - path: src/hte_lab/pipeline/config.py
+      hash: md5
+      md5: 86208c51aa6c152b99beb594f91cb6ca
+      size: 1394
+    - path: src/hte_lab/pipeline/train_mlp.py
+      hash: md5
+      md5: 64a2eec67c6b1fda433c330607443fc9
+      size: 1060
+    params:
+      params.yaml:
+        mlp:
+          hidden_sizes:
+          - 128
+          - 64
+          dropout: 0.1
+          learning_rate: 0.001
+          weight_decay: 0.0001
+          batch_size: 64
+          epochs: 200
+          seed: 42
+    outs:
+    - path: metrics/mlp_training.csv
+      hash: md5
+      md5: ff64762f4188e0352d24d9c81e028342
+      size: 2503
+    - path: models/mlp.pt
+      hash: md5
+      md5: 8699a3bd233dae05fcac3614dde465ae
+      size: 61605
+  evaluate_mlp:
+    cmd: uv run python -m hte_lab.pipeline.evaluate mlp
+    deps:
+    - path: data/prepared/test.csv
+      hash: md5
+      md5: 0930e2179981ee7222191365b5adc11a
+      size: 72163
+    - path: models/mlp.pt
+      hash: md5
+      md5: 8699a3bd233dae05fcac3614dde465ae
+      size: 61605
+    - path: src/hte_lab/features.py
+      hash: md5
+      md5: 3f193d0bd27d9d3abbe5a4290ab89f41
+      size: 1827
+    - path: src/hte_lab/metrics.py
+      hash: md5
+      md5: 712d8374c333f306e4eae0164283bfbc
+      size: 2264
+    - path: src/hte_lab/model.py
+      hash: md5
+      md5: ebbe1a8975e23b25f5ae6238785fd1e1
+      size: 7501
+    - path: src/hte_lab/pipeline/evaluate.py
+      hash: md5
+      md5: 1b8fa8fb8cd5361e32d146892d64dd44
+      size: 2914
+    params:
+      params.yaml:
+        evaluate:
+          top_fraction: 0.1
+    outs:
+    - path: metrics/mlp.json
+      hash: md5
+      md5: 1ac75f9f2313f63ac24f2607f60cf0e5
+      size: 78

@@ -7,6 +7,7 @@ from hte_lab.pipeline.prepare import clean_reactions, load_plates, split_reactio
 from hte_lab.reagents import ReagentCatalog
 from hte_lab.space import Conditions, ReactionSpace
 
+pytestmark = pytest.mark.unit
 
 @pytest.fixture
 def catalog() -> ReagentCatalog:

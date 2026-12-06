@@ -3,6 +3,7 @@ import pytest
 from hte_lab.reagents import ReagentCatalog
 from hte_lab.space import Conditions, ReactionSpace
 
+pytestmark = pytest.mark.unit
 
 @pytest.fixture
 def space() -> ReactionSpace:

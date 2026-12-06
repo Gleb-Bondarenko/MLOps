@@ -4,6 +4,8 @@ import pytest
 
 from hte_lab.metrics import top_fraction_recall, top_indices
 
+pytestmark = pytest.mark.unit
+
 YIELDS = [12.0, 85.5, 3.1, 47.0, 91.2, 0.0, 33.3, 78.9, 5.5, 60.4]
 
 

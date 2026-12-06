@@ -11,6 +11,7 @@ dependencies = [
     "pandas>=3.1.2",
     "pyyaml>=6.0.4",
     "scikit-learn>=1.9.1",
+    "torch>=2.15.0",
 ]
 
 [project.scripts]
@@ -24,6 +25,7 @@ build-backend = "uv_build"
 dev = [
     "dvc[s3]>=3.67.1",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "ty>=1.1.0",
 ]
@@ -35,8 +37,26 @@ target-version = "py313"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
 
 [tool.ty.environment]
 python-version = "3.13"
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --cov=hte_lab --cov-report=term-missing --cov-fail-under=85"
+markers = [
+    "unit: fast tests of one function or class",
+    "integration: several components or a pipeline stage working on files",
+    "e2e: the whole DVC pipeline from raw plates to metrics",
+]
+
+[tool.coverage.report]
+exclude_also = ['if __name__ == "__main__":']
