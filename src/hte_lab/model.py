@@ -16,6 +16,8 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
+from torch.profiler import record_function
+
 from hte_lab.features import ReagentEncoder
 from hte_lab.reagents import ReagentCatalog
 
@@ -106,14 +108,28 @@ def set_seed(seed: int) -> None:
     torch.manual_seed(seed)
 
 
-def train_network(
-    features: np.ndarray, yields: np.ndarray, config: TrainConfig
-) -> tuple[YieldMLP, list[float]]:
-    """Train with Adam on mean squared error.
+PHASES = ("forward", "backward", "optimizer_step")
 
-    Returns:
-        The trained network in evaluation mode and the mean training loss of
-        every epoch.
+
+@dataclass
+class TrainingSetup:
+    """Everything a training step needs, built in one fixed, seeded order."""
+
+    dataset: ReactionDataset
+    loader: DataLoader[tuple[torch.Tensor, torch.Tensor]]
+    network: YieldMLP
+    optimizer: torch.optim.Optimizer
+    loss_fn: nn.Module
+
+
+def make_training(
+    features: np.ndarray, yields: np.ndarray, config: TrainConfig
+) -> TrainingSetup:
+    """Seed the generators, then build data, network and optimizer.
+
+    The order matters: the network's initial weights are drawn from the
+    global generator right after seeding, so the same config always starts
+    from the same weights and sees the batches in the same order.
     """
     set_seed(config.seed)
     dataset = ReactionDataset(features, yields)
@@ -129,22 +145,49 @@ def train_network(
         lr=config.learning_rate,
         weight_decay=config.weight_decay,
     )
-    loss_fn = nn.MSELoss()
+    return TrainingSetup(dataset, loader, network, optimizer, nn.MSELoss())
 
+
+def train_step(
+    setup: TrainingSetup, batch_features: torch.Tensor, batch_targets: torch.Tensor
+) -> torch.Tensor:
+    """One optimisation step on one batch; returns the batch loss.
+
+    Each phase is wrapped in ``record_function``, so the PyTorch profiler can
+    report how the step's time splits between them. Without a profiler the
+    labels cost next to nothing.
+    """
+    setup.optimizer.zero_grad()
+    with record_function("forward"):
+        loss = setup.loss_fn(setup.network(batch_features), batch_targets)
+    with record_function("backward"):
+        loss.backward()
+    with record_function("optimizer_step"):
+        setup.optimizer.step()
+    return loss.detach()
+
+
+def train_network(
+    features: np.ndarray, yields: np.ndarray, config: TrainConfig
+) -> tuple[YieldMLP, list[float]]:
+    """Train with Adam on mean squared error.
+
+    Returns:
+        The trained network in evaluation mode and the mean training loss of
+        every epoch.
+    """
+    setup = make_training(features, yields, config)
     history: list[float] = []
     for _ in range(config.epochs):
-        network.train()
+        setup.network.train()
         total = 0.0
-        for batch_features, batch_targets in loader:
-            optimizer.zero_grad()
-            loss = loss_fn(network(batch_features), batch_targets)
-            loss.backward()
-            optimizer.step()
+        for batch_features, batch_targets in setup.loader:
+            loss = train_step(setup, batch_features, batch_targets)
             total += loss.item() * len(batch_features)
-        history.append(total / len(dataset))
+        history.append(total / len(setup.dataset))
 
-    network.eval()
-    return network, history
+    setup.network.eval()
+    return setup.network, history
 
 
 def predict_yields(network: YieldMLP, features: np.ndarray) -> np.ndarray:
