@@ -8,7 +8,7 @@ from mlflow.entities import Run
 from mlflow.tracking import MlflowClient
 
 from hte_lab.pipeline import evaluate, prepare, train, train_mlp
-from hte_lab.tracking import EXPERIMENT_NAME
+from hte_lab.tracking import EXPERIMENT_NAME, run_author
 
 pytestmark = pytest.mark.integration
 
@@ -47,6 +47,7 @@ def test_baseline_evaluation_is_recorded(tracked_project: Path) -> None:
     assert run.data.params["data.test_reactions"] == "75"
     assert set(run.data.metrics) == {"rmse", "mae", "r2", "top_recall"}
     assert len(run.data.tags["data.train.md5"]) == 32
+    assert run.data.tags["mlflow.user"] == run_author()
 
 
 def test_mlp_evaluation_is_recorded_with_curve_and_files(

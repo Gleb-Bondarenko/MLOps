@@ -1,5 +1,6 @@
 """Unit tests of the tracking helpers; none of them touches MLflow."""
 
+import getpass
 import hashlib
 import subprocess
 from pathlib import Path
@@ -82,6 +83,24 @@ def test_git_tags_without_git(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(subprocess, "run", no_git)
     assert set(tracking.git_tags().values()) == {"unknown"}
+
+
+def test_run_author_comes_from_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_git(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert args == ["git", "config", "user.name"]
+        return subprocess.CompletedProcess(args, 0, stdout="Gleb Bondarenko\n")
+
+    monkeypatch.setattr(subprocess, "run", fake_git)
+    assert tracking.run_author() == "Gleb Bondarenko"
+
+
+def test_run_author_falls_back_to_os_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_git(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(subprocess, "run", no_git)
+    monkeypatch.setattr(getpass, "getuser", lambda: "os-user")
+    assert tracking.run_author() == "os-user"
 
 
 def test_parity_plot_is_a_png(tmp_path: Path) -> None:
