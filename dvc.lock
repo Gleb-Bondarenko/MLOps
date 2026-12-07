@@ -123,8 +123,8 @@ stages:
       size: 1779
     - path: src/hte_lab/model.py
       hash: md5
-      md5: a5049b4f0707a4048e37d0d179ab98fb
-      size: 8799
+      md5: 86f8d434196c49d4feb1b464f7f6627e
+      size: 9731
     - path: src/hte_lab/pipeline/config.py
       hash: md5
       md5: 2ee5ab375285018fed1e0c950c635fcf
@@ -183,8 +183,8 @@ stages:
       size: 2201
     - path: src/hte_lab/model.py
       hash: md5
-      md5: a5049b4f0707a4048e37d0d179ab98fb
-      size: 8799
+      md5: 86f8d434196c49d4feb1b464f7f6627e
+      size: 9731
     - path: src/hte_lab/pipeline/evaluate.py
       hash: md5
       md5: 8383257cc3096f024f9906bb697b005d
