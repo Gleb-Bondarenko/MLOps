@@ -75,3 +75,19 @@ def test_no_run_when_tracking_is_off(
     evaluate.main(["baseline"])
 
     assert not (tracked_project / "mlflow.db").exists()
+
+
+def test_run_inside_a_dvc_experiment(
+    tracked_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("HTE_LAB_RUN_NAME")
+    monkeypatch.setenv("DVC_EXP_NAME", "moony-lees")
+    monkeypatch.setenv("MLFLOW_EXPERIMENT_NAME", "dropout-seeds")
+    prepare.main()
+    train.main()
+    evaluate.main(["baseline"])
+
+    runs = mlflow.search_runs(experiment_names=["dropout-seeds"], output_format="list")
+    assert len(runs) == 1
+    assert runs[0].info.run_name == "baseline-moony-lees"
+    assert runs[0].data.tags["dvc.experiment"] == "moony-lees"

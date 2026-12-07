@@ -70,9 +70,21 @@ def make_plate(plate: int, offset: int, n_reactions: int) -> pd.DataFrame:
 
 
 @pytest.fixture(autouse=True)
-def no_tracking(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep tests out of MLflow unless a test turns tracking on itself."""
+def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests independent of the shell they run in.
+
+    Tracking is off unless a test turns it on, and the variables one sets for
+    experiments (run label, MLflow store and experiment, DVC experiment name)
+    are cleared, so a study running in the same terminal cannot leak in.
+    """
     monkeypatch.setenv("HTE_LAB_TRACKING", "off")
+    for name in (
+        "HTE_LAB_RUN_NAME",
+        "MLFLOW_TRACKING_URI",
+        "MLFLOW_EXPERIMENT_NAME",
+        "DVC_EXP_NAME",
+    ):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
