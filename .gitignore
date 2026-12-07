@@ -34,3 +34,7 @@ Thumbs.db
 
 htmlcov/
 dvc_plots/
+
+mlflow.db
+mlruns/
+mlartifacts/
