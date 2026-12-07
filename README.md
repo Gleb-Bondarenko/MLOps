@@ -16,13 +16,15 @@ experiment tracking, model registry, containers, Kubernetes and CI.
 
 The lab runs as a loop. A virtual HTE lab replays the original screen one
 plate at a time; every new plate becomes a new version of the data, the
-pipeline retrains the yield model, and a planner will use its predictions to
-choose the next reactions. Dashed parts are planned for later homework.
+pipeline retrains the yield model and records every evaluation in MLflow, and
+a planner will use the model's predictions to choose the next reactions.
+Dashed parts are planned for later homework.
 
 ```mermaid
 flowchart LR
     lab["Virtual HTE lab<br/>replays the original screen"] -->|"new plate of results"| data[("Versioned data<br/>DVC + Backblaze B2")]
     data --> pipeline["Training pipeline<br/>prepare → train → evaluate"]
+    pipeline -->|"every evaluation"| mlflow[("MLflow<br/>runs · metrics · artifacts")]
     pipeline --> model["Yield model"]
     model -->|"predicted yields"| planner["Experiment planner"]
     planner -->|"next reactions to run"| lab
@@ -110,6 +112,8 @@ MLOps/
 │   ├── space.py            # reaction space: all reagent combinations
 │   ├── features.py         # one-hot encoding of reactions
 │   ├── model.py            # PyTorch MLP: dataset, network, training loop
+│   ├── tracking.py         # MLflow runs: params, metrics, tags, artifacts
+│   ├── plots.py            # parity plot saved with every run
 │   ├── pipeline/           # pipeline stages
 │   └── resources/
 │       └── reagents.csv    # 45 reagents of the original screen
@@ -131,7 +135,7 @@ MLOps/
 | 2 | Git branching with Gitflow | Done | [reports/hw2.md](reports/hw2.md) |
 | 3 | Data and pipeline versioning with DVC | Done | [reports/hw3.md](reports/hw3.md) |
 | 4 | Testing the ML pipeline | Done | [reports/hw4.md](reports/hw4.md) |
-| 5 | Experiment tracking with MLflow | Planned | — |
+| 5 | Experiment tracking with MLflow | Done | [reports/hw5.md](reports/hw5.md) |
 | 6 | DVC experiments and profiling | Planned | — |
 | 7 | Model registry and ONNX export | Planned | — |
 | 8 | Docker | Planned | — |
@@ -181,3 +185,22 @@ uv run python scripts/fetch_plates.py --plates 1 2 3
 uv run dvc repro
 uv run dvc metrics show
 ```
+
+## Experiment tracking
+
+Every evaluation stage records an MLflow run in a local SQLite database,
+`mlflow.db`, so no server has to be running while the pipeline works. To
+browse and compare runs, start the MLflow UI and open
+<http://127.0.0.1:5000>:
+
+```bash
+uv run mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000
+```
+
+Environment variables control tracking:
+
+| Variable | Effect |
+|---|---|
+| `HTE_LAB_RUN_NAME=wide-net` | adds a label to the run name, e.g. `mlp-wide-net` |
+| `HTE_LAB_TRACKING=off` | disables tracking |
+| `MLFLOW_TRACKING_URI` | stores runs elsewhere, e.g. on a shared MLflow server |
