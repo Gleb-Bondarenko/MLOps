@@ -31,10 +31,30 @@ def test_tracking_is_on_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_run_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("HTE_LAB_RUN_NAME", raising=False)
     assert tracking.run_name("mlp") == "mlp"
     monkeypatch.setenv("HTE_LAB_RUN_NAME", "wide-net")
     assert tracking.run_name("mlp") == "mlp-wide-net"
+
+
+def test_run_name_inside_a_dvc_experiment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DVC_EXP_NAME", "moony-lees")
+    assert tracking.run_name("mlp") == "mlp-moony-lees"
+    assert tracking.experiment_tags() == {"dvc.experiment": "moony-lees"}
+    monkeypatch.setenv("HTE_LAB_RUN_NAME", "wide-net")
+    assert tracking.run_name("mlp") == "mlp-wide-net"  # an explicit label wins
+
+
+def test_no_experiment_tag_outside_dvc() -> None:
+    assert tracking.experiment_tags() == {}
+
+
+def test_store_and_experiment_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert tracking.tracking_uri() == tracking.DEFAULT_TRACKING_URI
+    assert tracking.experiment_name() == tracking.EXPERIMENT_NAME
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///elsewhere.db")
+    monkeypatch.setenv("MLFLOW_EXPERIMENT_NAME", "dropout-seeds")
+    assert tracking.tracking_uri() == "sqlite:///elsewhere.db"
+    assert tracking.experiment_name() == "dropout-seeds"
 
 
 def test_flatten_params() -> None:
