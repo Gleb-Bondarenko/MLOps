@@ -9,6 +9,7 @@ from hte_lab.space import Conditions, ReactionSpace
 
 pytestmark = pytest.mark.unit
 
+
 @pytest.fixture
 def catalog() -> ReagentCatalog:
     return ReagentCatalog.default()
