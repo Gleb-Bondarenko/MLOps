@@ -68,6 +68,11 @@ def make_plate(plate: int, offset: int, n_reactions: int) -> pd.DataFrame:
     control = {**rows[0], "additive": None, "yield": 0.0}
     return pd.DataFrame([*rows, control])
 
+@pytest.fixture(autouse=True)
+def no_tracking(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests out of MLflow unless a test turns tracking on itself."""
+    monkeypatch.setenv("HTE_LAB_TRACKING", "off")
+
 
 @pytest.fixture
 def synthetic_reactions() -> pd.DataFrame:
