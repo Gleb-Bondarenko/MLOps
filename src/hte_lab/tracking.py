@@ -11,6 +11,7 @@ Environment variables:
     MLFLOW_TRACKING_URI: where runs are stored; sqlite:///mlflow.db by default.
 """
 
+import getpass
 import hashlib
 import os
 import subprocess
@@ -56,20 +57,32 @@ def file_md5(path: Path) -> str:
     return hashlib.md5(path.read_bytes()).hexdigest()
 
 
+def _git(*args: str) -> str:
+    """Run a git command and return its output without surrounding whitespace."""
+    result = subprocess.run(["git", *args], capture_output=True, text=True, check=True)
+    return result.stdout.strip()
+
+
+def run_author() -> str:
+    """Who ran the evaluation: git's user.name, else the operating-system user.
+
+    git's name is the one that signs the commits, so it stays correct on any
+    computer where git is set up, unlike the OS account name.
+    """
+    try:
+        name = _git("config", "user.name")
+    except (OSError, subprocess.CalledProcessError):
+        name = ""
+    return name or getpass.getuser()
+
+
 def git_tags() -> dict[str, str]:
     """Commit, branch and whether the working tree has uncommitted changes."""
-
-    def git(*args: str) -> str:
-        result = subprocess.run(
-            ["git", *args], capture_output=True, text=True, check=True
-        )
-        return result.stdout.strip()
-
     try:
         return {
-            "git.commit": git("rev-parse", "HEAD"),
-            "git.branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-            "git.dirty": str(bool(git("status", "--porcelain"))).lower(),
+            "git.commit": _git("rev-parse", "HEAD"),
+            "git.branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
+            "git.dirty": str(bool(_git("status", "--porcelain"))).lower(),
         }
     except (OSError, subprocess.CalledProcessError):
         return {
@@ -109,7 +122,10 @@ def log_run(
     mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI))
     mlflow.set_experiment(EXPERIMENT_NAME)
 
-    with mlflow.start_run(run_name=run_name(model_name)) as run:
+    # mlflow.user is the run's author; tags given here override MLflow's
+    # default, the operating-system account name.
+    author = {"mlflow.user": run_author()}
+    with mlflow.start_run(run_name=run_name(model_name), tags=author) as run:
         mlflow.set_tags({"model": model_name, **tags})
         mlflow.log_params(dict(params))
         mlflow.log_metrics(dict(metrics))
