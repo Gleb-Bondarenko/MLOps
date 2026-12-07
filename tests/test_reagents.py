@@ -6,6 +6,7 @@ from hte_lab.reagents import ROLES, Reagent, ReagentCatalog
 
 pytestmark = pytest.mark.unit
 
+
 @pytest.fixture
 def catalog() -> ReagentCatalog:
     return ReagentCatalog.default()

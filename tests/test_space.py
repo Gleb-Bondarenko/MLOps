@@ -5,6 +5,7 @@ from hte_lab.space import Conditions, ReactionSpace
 
 pytestmark = pytest.mark.unit
 
+
 @pytest.fixture
 def space() -> ReactionSpace:
     return ReactionSpace(ReagentCatalog.default())
