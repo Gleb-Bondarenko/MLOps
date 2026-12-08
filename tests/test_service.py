@@ -1,7 +1,7 @@
 """Tests of the HTTP service, through FastAPI's test client, without Docker."""
 
 from pathlib import Path
-
+from importlib import metadata
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -105,3 +105,8 @@ def test_unknown_reagent_is_a_client_error(served: TestClient) -> None:
 )
 def test_malformed_requests_are_rejected(served: TestClient, body: dict) -> None:
     assert served.post("/predict", json=body).status_code == 422
+
+
+def test_docs_show_the_package_version(client: TestClient) -> None:
+    info = client.get("/openapi.json").json()["info"]
+    assert info["version"] == metadata.version("hte-lab")

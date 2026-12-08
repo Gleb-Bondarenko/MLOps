@@ -15,6 +15,7 @@ Run with ``uvicorn hte_lab.service:app``.
 
 import os
 from functools import cache
+from importlib import metadata
 from pathlib import Path
 from typing import Annotated
 
@@ -84,6 +85,7 @@ def load_model() -> OnnxYieldModel:
 app = FastAPI(
     title="HTE Lab yield service",
     description="Yields of Pd-catalysed Buchwald-Hartwig C-N couplings.",
+    version=metadata.version("hte-lab"),
 )
 
 
