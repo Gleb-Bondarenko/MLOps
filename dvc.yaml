@@ -62,10 +62,27 @@ stages:
           x: epoch
           y: loss
 
+  export_onnx:
+    cmd: uv run python -m hte_lab.pipeline.export_onnx
+    deps:
+      - models/mlp.pt
+      - data/prepared/test.csv
+      - src/hte_lab/pipeline/export_onnx.py
+      - src/hte_lab/onnx_export.py
+      - src/hte_lab/serving.py
+      - src/hte_lab/model.py
+      - src/hte_lab/features.py
+    outs:
+      - models/mlp.onnx
+    metrics:
+      - metrics/onnx_parity.json:
+          cache: false
+          
   evaluate_mlp:
     cmd: uv run python -m hte_lab.pipeline.evaluate mlp
     deps:
       - models/mlp.pt
+      - models/mlp.onnx
       - metrics/mlp_training.csv
       - data/prepared/train.csv
       - data/prepared/test.csv
@@ -75,6 +92,7 @@ stages:
       - src/hte_lab/metrics.py
       - src/hte_lab/tracking.py
       - src/hte_lab/plots.py
+      - src/hte_lab/serving.py
     params:
       - evaluate
     metrics:
