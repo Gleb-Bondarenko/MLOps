@@ -17,6 +17,7 @@ Environment variables:
 
 import getpass
 import hashlib
+import json
 import os
 import subprocess
 import time
@@ -28,6 +29,7 @@ import yaml
 
 DEFAULT_TRACKING_URI = "sqlite:///mlflow.db"
 EXPERIMENT_NAME = "hte-lab-yields"
+MODEL_URI_TAG = "model.uri"
 
 
 def tracking_enabled() -> bool:
@@ -139,10 +141,14 @@ def log_run(
     tags: Mapping[str, str],
     history: Iterable[float] = (),
     artifacts: Iterable[Path] = (),
+    onnx_model: Path | None = None,
 ) -> str:
-    """Record one evaluation as an MLflow run and return the run ID."""
-    # Imported here so that importing this module, and running the pipeline
-    # with tracking off, does not pay for loading MLflow.
+    """Record one evaluation as an MLflow run and return the run ID.
+
+    ``onnx_model``, if given, is logged as an MLflow model, the form the
+    model registry accepts; its URI is kept in the run's ``model.uri`` tag.
+    """
+
     import mlflow
     from mlflow.entities import Metric
     from mlflow.tracking import MlflowClient
@@ -169,4 +175,34 @@ def log_run(
 
         for path in artifacts:
             mlflow.log_artifact(str(path))
+        if onnx_model is not None:
+            mlflow.set_tag(MODEL_URI_TAG, log_onnx_model(onnx_model))
         return run.info.run_id
+
+
+def log_onnx_model(path: Path) -> str:
+    """Log an exported ONNX graph as an MLflow model; returns its model URI.
+
+    The signature records the input and output tensors, so the registry shows
+    what the model expects: a float32 batch of one-hot reagent features.
+    """
+    import mlflow.onnx
+    import numpy as np
+    import onnx
+    from mlflow.models import ModelSignature
+    from mlflow.types.schema import Schema, TensorSpec
+
+    from hte_lab.serving import FEATURES_KEY, INPUT_NAME, OUTPUT_NAME
+
+    proto = onnx.load(str(path))
+    metadata = {entry.key: entry.value for entry in proto.metadata_props}
+    n_features = len(json.loads(metadata[FEATURES_KEY]))
+    float32 = np.dtype(np.float32)
+    signature = ModelSignature(
+        inputs=Schema([TensorSpec(float32, (-1, n_features), INPUT_NAME)]),
+        outputs=Schema([TensorSpec(float32, (-1, 1), OUTPUT_NAME)]),
+    )
+    info = mlflow.onnx.log_model(
+        proto, name="model", signature=signature, pip_requirements=["onnxruntime"]
+    )
+    return info.model_uri

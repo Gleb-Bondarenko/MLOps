@@ -3,12 +3,13 @@
 from pathlib import Path
 
 import mlflow
+import mlflow.onnx
 import pytest
 from mlflow.entities import Run
 from mlflow.tracking import MlflowClient
 
-from hte_lab.pipeline import evaluate, prepare, train, train_mlp
-from hte_lab.tracking import EXPERIMENT_NAME, run_author
+from hte_lab.pipeline import evaluate, export_onnx, prepare, train, train_mlp
+from hte_lab.tracking import EXPERIMENT_NAME, MODEL_URI_TAG, run_author
 
 pytestmark = pytest.mark.integration
 
@@ -91,3 +92,15 @@ def test_run_inside_a_dvc_experiment(
     assert len(runs) == 1
     assert runs[0].info.run_name == "baseline-moony-lees"
     assert runs[0].data.tags["dvc.experiment"] == "moony-lees"
+
+
+def test_mlp_run_logs_the_onnx_model(tracked_project: Path) -> None:
+    prepare.main()
+    train_mlp.main()
+    export_onnx.main()
+    evaluate.main(["mlp"])
+
+    uri = only_run().data.tags[MODEL_URI_TAG]
+    assert uri.startswith("models:/")
+    graph = mlflow.onnx.load_model(uri)
+    assert [tensor.name for tensor in graph.graph.input] == ["features"]
