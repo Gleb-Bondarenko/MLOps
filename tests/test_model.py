@@ -13,6 +13,7 @@ from hte_lab.model import (
     ReactionDataset,
     TrainConfig,
     YieldMLP,
+    batch_loader,
     predict_yields,
     train_network,
 )
@@ -93,6 +94,32 @@ class TestYieldMLP:
             (16, 8),
             (8, 1),
         ]
+
+
+class TestBatchLoader:
+    def test_a_list_of_indices_gives_a_batch(self) -> None:
+        dataset = ReactionDataset(*toy_data(8))
+        x, y = dataset[[5, 1, 2]]
+        assert x.shape == (3, 10)
+        assert y.shape == (3, 1)
+        assert torch.equal(x[0], dataset[5][0])
+
+    def test_same_batches_as_a_shuffling_dataloader(self) -> None:
+        """Two epochs of the fast loader equal those of shuffle=True."""
+        dataset = ReactionDataset(*toy_data(50))
+        fast = batch_loader(dataset, batch_size=16, seed=7)
+        classic = DataLoader(
+            dataset,
+            batch_size=16,
+            shuffle=True,
+            generator=torch.Generator().manual_seed(7),
+        )
+        for _ in range(2):
+            pairs = list(zip(fast, classic, strict=True))
+            assert [len(b[0]) for b, _ in pairs] == [16, 16, 16, 2]
+            for (fast_x, fast_y), (classic_x, classic_y) in pairs:
+                assert torch.equal(fast_x, classic_x)
+                assert torch.equal(fast_y, classic_y)
 
 
 class TestTraining:

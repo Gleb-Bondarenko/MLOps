@@ -14,7 +14,8 @@ import numpy as np
 import pandas as pd
 import torch
 from torch import nn
-from torch.utils.data import DataLoader, Dataset
+from torch.profiler import record_function
+from torch.utils.data import BatchSampler, DataLoader, Dataset, RandomSampler
 
 from hte_lab.features import ReagentEncoder
 from hte_lab.reagents import ReagentCatalog
@@ -76,7 +77,8 @@ class ReactionDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
     def __len__(self) -> int:
         return len(self.targets)
 
-    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
+    def __getitem__(self, index: int | list[int]) -> tuple[torch.Tensor, torch.Tensor]:
+        """One reaction, or a whole batch when given a list of indices."""
         return self.features[index], self.targets[index]
 
 
@@ -106,6 +108,80 @@ def set_seed(seed: int) -> None:
     torch.manual_seed(seed)
 
 
+PHASES = ("forward", "backward", "optimizer_step")
+
+
+def batch_loader(
+    dataset: ReactionDataset, batch_size: int, seed: int
+) -> DataLoader[tuple[torch.Tensor, torch.Tensor]]:
+    """Shuffled batches, each taken from the dataset with one indexing call.
+
+    A default DataLoader fetches a batch one reaction at a time and then
+    stacks the pieces, which costs more than the network itself for a batch
+    of 64 small rows. Here the sampler hands the dataset a whole list of
+    indices, and ``batch_size=None`` turns off the stacking. The sampler and
+    the loader share one seeded generator, exactly as ``shuffle=True`` would
+    set them up, so the batches are the same as before, in the same order.
+    """
+    generator = torch.Generator().manual_seed(seed)
+    sampler = BatchSampler(
+        RandomSampler(dataset, generator=generator), batch_size, drop_last=False
+    )
+    return DataLoader(dataset, sampler=sampler, batch_size=None, generator=generator)
+
+
+@dataclass
+class TrainingSetup:
+    """Everything a training step needs, built in one fixed, seeded order."""
+
+    dataset: ReactionDataset
+    loader: DataLoader[tuple[torch.Tensor, torch.Tensor]]
+    network: YieldMLP
+    optimizer: torch.optim.Optimizer
+    loss_fn: nn.Module
+
+
+def make_training(
+    features: np.ndarray, yields: np.ndarray, config: TrainConfig
+) -> TrainingSetup:
+    """Seed the generators, then build data, network and optimizer.
+
+    The order matters: the network's initial weights are drawn from the
+    global generator right after seeding, so the same config always starts
+    from the same weights and sees the batches in the same order.
+    """
+    set_seed(config.seed)
+    dataset = ReactionDataset(features, yields)
+    loader = batch_loader(dataset, config.batch_size, config.seed)
+
+    network = YieldMLP(features.shape[1], config.hidden_sizes, config.dropout)
+    optimizer = torch.optim.Adam(
+        network.parameters(),
+        lr=config.learning_rate,
+        weight_decay=config.weight_decay,
+    )
+    return TrainingSetup(dataset, loader, network, optimizer, nn.MSELoss())
+
+
+def train_step(
+    setup: TrainingSetup, batch_features: torch.Tensor, batch_targets: torch.Tensor
+) -> torch.Tensor:
+    """One optimisation step on one batch; returns the batch loss.
+
+    Each phase is wrapped in ``record_function``, so the PyTorch profiler can
+    report how the step's time splits between them. Without a profiler the
+    labels cost next to nothing.
+    """
+    setup.optimizer.zero_grad()
+    with record_function("forward"):
+        loss = setup.loss_fn(setup.network(batch_features), batch_targets)
+    with record_function("backward"):
+        loss.backward()
+    with record_function("optimizer_step"):
+        setup.optimizer.step()
+    return loss.detach()
+
+
 def train_network(
     features: np.ndarray, yields: np.ndarray, config: TrainConfig
 ) -> tuple[YieldMLP, list[float]]:
@@ -115,36 +191,18 @@ def train_network(
         The trained network in evaluation mode and the mean training loss of
         every epoch.
     """
-    set_seed(config.seed)
-    dataset = ReactionDataset(features, yields)
-    loader = DataLoader(
-        dataset,
-        batch_size=config.batch_size,
-        shuffle=True,
-        generator=torch.Generator().manual_seed(config.seed),
-    )
-    network = YieldMLP(features.shape[1], config.hidden_sizes, config.dropout)
-    optimizer = torch.optim.Adam(
-        network.parameters(),
-        lr=config.learning_rate,
-        weight_decay=config.weight_decay,
-    )
-    loss_fn = nn.MSELoss()
-
+    setup = make_training(features, yields, config)
     history: list[float] = []
     for _ in range(config.epochs):
-        network.train()
+        setup.network.train()
         total = 0.0
-        for batch_features, batch_targets in loader:
-            optimizer.zero_grad()
-            loss = loss_fn(network(batch_features), batch_targets)
-            loss.backward()
-            optimizer.step()
+        for batch_features, batch_targets in setup.loader:
+            loss = train_step(setup, batch_features, batch_targets)
             total += loss.item() * len(batch_features)
-        history.append(total / len(dataset))
+        history.append(total / len(setup.dataset))
 
-    network.eval()
-    return network, history
+    setup.network.eval()
+    return setup.network, history
 
 
 def predict_yields(network: YieldMLP, features: np.ndarray) -> np.ndarray:
