@@ -17,9 +17,10 @@ experiment tracking, model registry, containers, Kubernetes and CI.
 The lab runs as a loop. A virtual HTE lab replays the original screen one
 plate at a time; every new plate becomes a new version of the data, the
 pipeline retrains the yield model and records every evaluation in MLflow, and
-a chosen version is promoted in the model registry. A prediction service and
-a planner will use the champion model to choose the next reactions. Dashed
-parts are planned for later homework.
+a chosen version is promoted in the model registry. A prediction service in a
+container answers yields for reactions given by reagent names; a planner will
+use it to choose the next reactions. Dashed parts are planned for later
+homework.
 
 ```mermaid
 flowchart LR
@@ -27,12 +28,13 @@ flowchart LR
     data --> pipeline["Training pipeline<br/>prepare → train → export → evaluate"]
     pipeline -->|"every evaluation"| mlflow[("MLflow tracking<br/>runs · metrics · ONNX models")]
     mlflow -->|"register · promote"| registry[("Model registry<br/>@champion · @challenger")]
-    registry -->|"ONNX @champion"| service["Prediction service"]
+    registry -->|"ONNX graph, mounted read-only"| service["Prediction service<br/>FastAPI · ONNX Runtime · Docker"]
     service -->|"predicted yields"| planner["Experiment planner"]
     planner -->|"next reactions to run"| lab
     classDef planned stroke-dasharray: 5 5
-    class service,planner planned
+    class planner planned
 ```
+
 
 ### Data pipeline
 
@@ -129,6 +131,7 @@ MLOps/
 │   ├── model.py            # PyTorch MLP: dataset, batches, network, training
 │   ├── onnx_export.py      # ONNX export and parity check against PyTorch
 │   ├── serving.py          # ONNX Runtime predictions without PyTorch
+│   ├── service.py          # HTTP service: yields from reagent names (FastAPI)
 │   ├── tracking.py         # MLflow runs: params, metrics, tags, ONNX model
 │   ├── registry.py         # MLflow model registry: register, promote, load
 │   ├── plots.py            # parity plot saved with every run
@@ -138,6 +141,7 @@ MLOps/
 │   ├── pipeline/           # pipeline stages
 │   └── resources/
 │       └── reagents.csv    # 45 reagents of the original screen
+├── docker/                 # Dockerfiles: training job and prediction service
 ├── data/
 │   ├── plates.dvc          # pointer to the raw plate files stored with DVC
 │   └── prepared/           # train/test split (DVC) and data summary (Git)
@@ -159,7 +163,7 @@ MLOps/
 | 5 | Experiment tracking with MLflow | Done | [reports/hw5.md](reports/hw5.md) |
 | 6 | DVC experiments and profiling | Done | [reports/hw6.md](reports/hw6.md) |
 | 7 | Model registry and ONNX export | Done | [reports/hw7.md](reports/hw7.md) |
-| 8 | Docker | Planned | — |
+| 8 | Docker | Done | [reports/hw8.md](reports/hw8.md) |
 | 9 | Docker Compose | Planned | — |
 | 10 | Kubernetes | Planned | — |
 | 11 | ConfigMaps, Secrets and storage | Planned | — |
@@ -291,3 +295,40 @@ uv run python -m hte_lab.registry predict --model champion   # without torch
 Each version's description is generated from its source run: architecture,
 test metrics, git commit and data hashes. A version left without aliases is
 tagged `archived=true` and can be promoted again.
+
+## Containers
+
+Two images are built from the same `uv.lock`, each with only its dependency
+group: the training job (PyTorch CPU, about 1.8 GB) and the prediction
+service (FastAPI and ONNX Runtime, about 0.5 GB, no PyTorch). Build them from
+the repository root:
+
+```bash
+docker build -f docker/train.Dockerfile -t hte-lab-train:0.9.0 .
+docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.9.0 .
+```
+
+The training job reads `params.yaml` and `data/plates` from a mounted folder
+and writes the prepared data, the model and its ONNX graph back there:
+
+```bash
+mkdir -p train-run/data && cp params.yaml train-run/ && cp -r data/plates train-run/data/
+docker run --rm -v "$PWD/train-run:/work" hte-lab-train:0.9.0
+```
+
+The service reads the ONNX graph from a read-only volume, so one image
+serves any model version; without a graph it answers 503 and explains what
+to mount. Interactive API docs are at <http://127.0.0.1:8000/docs>:
+
+```bash
+docker run -d --name hte-serve -p 8000:8000 -v "$PWD/models:/models:ro" hte-lab-serve:0.9.0
+curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
+  -d '{"reactions": [{"aryl_halide": "1-iodo-4-methoxybenzene", "ligand": "AdBrettPhos",
+       "base": "MTBD", "additive": "5-phenylisoxazole"}]}'
+```
+
+| Endpoint | Answer |
+|---|---|
+| `GET /health` | 200 with a description of the model, or 503 when no graph is mounted |
+| `GET /reagents` | the accepted reagent names by role |
+| `POST /predict` | yields in percent; 422 for an unknown reagent or a malformed request |

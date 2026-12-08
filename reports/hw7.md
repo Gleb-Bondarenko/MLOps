@@ -123,6 +123,13 @@ uv run python -m hte_lab.registry register
 | 1 | 128, 64 | 5.0876 | 3.595 | 0.9659 | 0.892 | champion |
 | 2 | 256, 128 | 5.0670 | 3.437 | 0.9661 | 0.904 | challenger |
 
+![Versions 1 and 2 compared in the MLflow UI](images/hw7_compare.png)
+
+MLflow compares the versions side by side: the input and output schemas,
+recorded by the signature, are identical, so either version can replace the
+other in a service without any change to the client.
+
+
 ### Should version 2 be promoted?
 
 Not on this evidence. Its RMSE is lower by 0.02, while HW6 measured that
