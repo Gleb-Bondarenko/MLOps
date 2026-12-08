@@ -24,6 +24,8 @@ BASELINE_METRICS_PATH = Path("metrics/baseline.json")
 MLP_MODEL_PATH = Path("models/mlp.pt")
 MLP_METRICS_PATH = Path("metrics/mlp.json")
 MLP_HISTORY_PATH = Path("metrics/mlp_training.csv")
+MLP_ONNX_PATH = Path("models/mlp.onnx")
+ONNX_PARITY_PATH = Path("metrics/onnx_parity.json")
 
 
 def load_params(section: str, path: Path = PARAMS_PATH) -> dict[str, Any]:

@@ -10,8 +10,8 @@ stages:
       nfiles: 3
     - path: src/hte_lab/pipeline/config.py
       hash: md5
-      md5: 2ee5ab375285018fed1e0c950c635fcf
-      size: 1395
+      md5: ffb157fee97b75a6deaefa75772acf72
+      size: 1487
     - path: src/hte_lab/pipeline/prepare.py
       hash: md5
       md5: 879b6775193286ffe14145bed9985e45
@@ -55,8 +55,8 @@ stages:
       size: 285246
     - path: src/hte_lab/pipeline/config.py
       hash: md5
-      md5: 2ee5ab375285018fed1e0c950c635fcf
-      size: 1395
+      md5: ffb157fee97b75a6deaefa75772acf72
+      size: 1487
     - path: src/hte_lab/pipeline/train.py
       hash: md5
       md5: 3cecd03c1b0edaca08719a941b0b9ca2
@@ -91,16 +91,16 @@ stages:
       size: 2201
     - path: src/hte_lab/pipeline/evaluate.py
       hash: md5
-      md5: 8383257cc3096f024f9906bb697b005d
-      size: 5325
+      md5: d5c262ab36148188a4e7bdfae8ee2d72
+      size: 5488
     - path: src/hte_lab/plots.py
       hash: md5
       md5: 3766a441e819dfb6dae901812e031361
       size: 958
     - path: src/hte_lab/tracking.py
       hash: md5
-      md5: 6a1e9779cde5bfebfe4be9ba59ab0415
-      size: 6155
+      md5: 3646e8e810c0a7ed170403274d4d8103
+      size: 7401
     params:
       params.yaml:
         evaluate:
@@ -127,8 +127,8 @@ stages:
       size: 9731
     - path: src/hte_lab/pipeline/config.py
       hash: md5
-      md5: 2ee5ab375285018fed1e0c950c635fcf
-      size: 1395
+      md5: ffb157fee97b75a6deaefa75772acf72
+      size: 1487
     - path: src/hte_lab/pipeline/train_mlp.py
       hash: md5
       md5: c392d8136deeedd2da2bc79806200496
@@ -169,6 +169,10 @@ stages:
       hash: md5
       md5: ff64762f4188e0352d24d9c81e028342
       size: 2503
+    - path: models/mlp.onnx
+      hash: md5
+      md5: b709c0acdadcc9e0708251e48fe75670
+      size: 69485
     - path: models/mlp.pt
       hash: md5
       md5: 8699a3bd233dae05fcac3614dde465ae
@@ -187,16 +191,20 @@ stages:
       size: 9731
     - path: src/hte_lab/pipeline/evaluate.py
       hash: md5
-      md5: 8383257cc3096f024f9906bb697b005d
-      size: 5325
+      md5: d5c262ab36148188a4e7bdfae8ee2d72
+      size: 5488
     - path: src/hte_lab/plots.py
       hash: md5
       md5: 3766a441e819dfb6dae901812e031361
       size: 958
+    - path: src/hte_lab/serving.py
+      hash: md5
+      md5: 281673df16defc503f8286db747c0a8a
+      size: 2299
     - path: src/hte_lab/tracking.py
       hash: md5
-      md5: 6a1e9779cde5bfebfe4be9ba59ab0415
-      size: 6155
+      md5: 3646e8e810c0a7ed170403274d4d8103
+      size: 7401
     params:
       params.yaml:
         evaluate:
@@ -206,3 +214,43 @@ stages:
       hash: md5
       md5: 1ac75f9f2313f63ac24f2607f60cf0e5
       size: 78
+  export_onnx:
+    cmd: uv run python -m hte_lab.pipeline.export_onnx
+    deps:
+    - path: data/prepared/test.csv
+      hash: md5
+      md5: 0930e2179981ee7222191365b5adc11a
+      size: 72163
+    - path: models/mlp.pt
+      hash: md5
+      md5: 8699a3bd233dae05fcac3614dde465ae
+      size: 61605
+    - path: src/hte_lab/features.py
+      hash: md5
+      md5: 1cdaca2aadf1450ec03ae2146cbecf3b
+      size: 1779
+    - path: src/hte_lab/model.py
+      hash: md5
+      md5: 86f8d434196c49d4feb1b464f7f6627e
+      size: 9731
+    - path: src/hte_lab/onnx_export.py
+      hash: md5
+      md5: d9b434e406d2df0d33c9cf7e9f4aa74f
+      size: 3696
+    - path: src/hte_lab/pipeline/export_onnx.py
+      hash: md5
+      md5: 9e4d96b674a4a8debe40b425e2223576
+      size: 1474
+    - path: src/hte_lab/serving.py
+      hash: md5
+      md5: 281673df16defc503f8286db747c0a8a
+      size: 2299
+    outs:
+    - path: metrics/onnx_parity.json
+      hash: md5
+      md5: f0e1850e3f1f36720385cf79ce846068
+      size: 148
+    - path: models/mlp.onnx
+      hash: md5
+      md5: b709c0acdadcc9e0708251e48fe75670
+      size: 69485

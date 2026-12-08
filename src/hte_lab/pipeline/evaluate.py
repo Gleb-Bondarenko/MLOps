@@ -28,6 +28,7 @@ from hte_lab.pipeline.config import (
     MLP_HISTORY_PATH,
     MLP_METRICS_PATH,
     MLP_MODEL_PATH,
+    MLP_ONNX_PATH,
     PARAMS_PATH,
     TEST_PATH,
     TRAIN_PATH,
@@ -107,9 +108,12 @@ def track_evaluation(
 
     history: list[float] = []
     artifacts = [model_path, metrics_path, PARAMS_PATH]
+    onnx_model: Path | None = None
     if name == "mlp":
         history = pd.read_csv(MLP_HISTORY_PATH)["loss"].tolist()
         artifacts.append(MLP_HISTORY_PATH)
+        if MLP_ONNX_PATH.exists():
+            onnx_model = MLP_ONNX_PATH
 
     with tempfile.TemporaryDirectory() as folder:
         plot = Path(folder) / f"parity_{name}.png"
@@ -127,6 +131,7 @@ def track_evaluation(
             tags=tags,
             history=history,
             artifacts=[*artifacts, plot],
+            onnx_model=onnx_model,
         )
 
 

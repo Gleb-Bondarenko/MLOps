@@ -1,0 +1,8 @@
+{
+  "rows": 826,
+  "max_abs_diff": 1.52587890625e-05,
+  "mean_abs_diff": 1.4365008033216722e-06,
+  "atol": 0.001,
+  "passed": true,
+  "opset": 20
+}
