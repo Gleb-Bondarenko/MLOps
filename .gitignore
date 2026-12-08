@@ -42,3 +42,7 @@ mlartifacts/
 
 # Profiler reports
 profiling/
+
+
+# Working folder of the training container
+train-run/
