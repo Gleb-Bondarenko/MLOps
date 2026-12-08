@@ -7,8 +7,12 @@ MLFLOW_TRACKING_URI points elsewhere, so no server has to be running.
 
 Environment variables:
     HTE_LAB_TRACKING: "off" (or 0/false/no) disables tracking; on by default.
-    HTE_LAB_RUN_NAME: a label added to the run name, e.g. "wide-net".
+    HTE_LAB_RUN_NAME: a label added to the run name, e.g. "wide-net". Inside
+        ``dvc exp run`` the DVC experiment's name is used when no label is set.
     MLFLOW_TRACKING_URI: where runs are stored; sqlite:///mlflow.db by default.
+    MLFLOW_EXPERIMENT_NAME: the MLflow experiment that collects the runs,
+        "hte-lab-yields" by default; a separate study, such as repeating runs
+        with several seeds, can go to an experiment of its own.
 """
 
 import getpass
@@ -32,10 +36,34 @@ def tracking_enabled() -> bool:
     return value not in {"0", "off", "false", "no"}
 
 
+def tracking_uri() -> str:
+    """Where runs are stored."""
+    return os.environ.get("MLFLOW_TRACKING_URI", "").strip() or DEFAULT_TRACKING_URI
+
+
+def experiment_name() -> str:
+    """The MLflow experiment that collects the runs."""
+    return os.environ.get("MLFLOW_EXPERIMENT_NAME", "").strip() or EXPERIMENT_NAME
+
+
+def dvc_experiment() -> str:
+    """Name of the DVC experiment being run, or "" outside ``dvc exp run``.
+
+    DVC passes it to every stage command in the DVC_EXP_NAME variable.
+    """
+    return os.environ.get("DVC_EXP_NAME", "").strip()
+
+
 def run_name(model_name: str) -> str:
-    """``model_name``, plus the HTE_LAB_RUN_NAME label if one is set."""
-    label = os.environ.get("HTE_LAB_RUN_NAME", "").strip()
+    """``model_name`` plus a label: HTE_LAB_RUN_NAME, else the DVC experiment."""
+    label = os.environ.get("HTE_LAB_RUN_NAME", "").strip() or dvc_experiment()
     return f"{model_name}-{label}" if label else model_name
+
+
+def experiment_tags() -> dict[str, str]:
+    """A tag linking the run to its DVC experiment, if there is one."""
+    name = dvc_experiment()
+    return {"dvc.experiment": name} if name else {}
 
 
 def flatten_params(params: Mapping[str, Any], prefix: str) -> dict[str, str]:
@@ -119,8 +147,8 @@ def log_run(
     from mlflow.entities import Metric
     from mlflow.tracking import MlflowClient
 
-    mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI))
-    mlflow.set_experiment(EXPERIMENT_NAME)
+    mlflow.set_tracking_uri(tracking_uri())
+    mlflow.set_experiment(experiment_name())
 
     # mlflow.user is the run's author; tags given here override MLflow's
     # default, the operating-system account name.

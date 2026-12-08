@@ -84,7 +84,12 @@ All three plates, random 80/20 split (3,306 train / 826 test reactions):
 Top-10% recall: if only the test reactions the model ranks in its top 10%
 were run, the share of the truly best 10% that would be found.
 
+Repeated over five seeds, the MLP's dropout of 0.1 lowers the test RMSE by
+0.44 points compared with no dropout, in every one of the five seed pairs
+(p = 0.005); see [HW6](reports/hw6.md).
+
 ## Data
+
 
 The project uses the Buchwald–Hartwig HTE dataset of Ahneman et al.,
 *Science* **2018**, 360, 186–190 (DOI: 10.1126/science.aar5169), published in
@@ -111,9 +116,12 @@ MLOps/
 │   ├── reagents.py         # reagent catalog: names and SMILES by role
 │   ├── space.py            # reaction space: all reagent combinations
 │   ├── features.py         # one-hot encoding of reactions
-│   ├── model.py            # PyTorch MLP: dataset, network, training loop
+│   ├── model.py            # PyTorch MLP: dataset, batches, network, training
 │   ├── tracking.py         # MLflow runs: params, metrics, tags, artifacts
 │   ├── plots.py            # parity plot saved with every run
+│   ├── compare.py          # seed-repeated comparisons from MLflow runs
+│   ├── profiling.py        # torch.profiler report of the training loop
+│   ├── debug.py            # short training run in anomaly mode
 │   ├── pipeline/           # pipeline stages
 │   └── resources/
 │       └── reagents.csv    # 45 reagents of the original screen
@@ -136,7 +144,7 @@ MLOps/
 | 3 | Data and pipeline versioning with DVC | Done | [reports/hw3.md](reports/hw3.md) |
 | 4 | Testing the ML pipeline | Done | [reports/hw4.md](reports/hw4.md) |
 | 5 | Experiment tracking with MLflow | Done | [reports/hw5.md](reports/hw5.md) |
-| 6 | DVC experiments and profiling | Planned | — |
+| 6 | DVC experiments and profiling | Done | [reports/hw6.md](reports/hw6.md) |
 | 7 | Model registry and ONNX export | Planned | — |
 | 8 | Docker | Planned | — |
 | 9 | Docker Compose | Planned | — |
@@ -180,6 +188,7 @@ Without access, rebuild everything from the public source. The download is
 pinned to one commit, so the files are byte-for-byte identical to the
 versioned ones and DVC recognises them by hash:
 
+
 ```bash
 uv run python scripts/fetch_plates.py --plates 1 2 3
 uv run dvc repro
@@ -204,3 +213,40 @@ Environment variables control tracking:
 | `HTE_LAB_RUN_NAME=wide-net` | adds a label to the run name, e.g. `mlp-wide-net` |
 | `HTE_LAB_TRACKING=off` | disables tracking |
 | `MLFLOW_TRACKING_URI` | stores runs elsewhere, e.g. on a shared MLflow server |
+| `MLFLOW_EXPERIMENT_NAME` | collects runs in another MLflow experiment, e.g. one study |
+
+Inside `dvc exp run` a run is named after its DVC experiment, e.g.
+`mlp-brisk-ryas`, and tagged `dvc.experiment`.
+
+## Experiments and profiling
+
+`dvc exp run` tries other parameters without editing `params.yaml`; with
+`--temp` each experiment runs in a temporary copy of the repository, and DVC
+keeps its results for `dvc exp show`. An experiment changes only parameters,
+so it can reuse the main environment instead of building one per copy:
+
+```bash
+export MLFLOW_TRACKING_URI="sqlite:///$PWD/mlflow.db"
+export MLFLOW_EXPERIMENT_NAME=dropout-seeds
+export UV_PROJECT_ENVIRONMENT="$PWD/.venv" UV_NO_SYNC=1
+for seed in 1 2 3 4 5; do
+  for dropout in 0.0 0.1; do
+    uv run dvc exp run --temp -S mlp.seed=$seed -S mlp.dropout=$dropout
+  done
+done
+uv run dvc exp show --only-changed
+uv run python -m hte_lab.compare --factor mlp.dropout
+```
+
+`compare` pairs the runs by seed and prints mean ± standard deviation per
+setting and the paired differences with a t-test.
+
+The profiler measures the pipeline's own training step and writes a trace and
+CPU and memory tables to `profiling/`; the debug run trains briefly with
+autograd's anomaly detection and can stop in the debugger:
+
+```bash
+uv run python -m hte_lab.profiling                 # batch size from params.yaml
+uv run python -m hte_lab.profiling --batch-size 512 --output-dir profiling/batch512
+uv run python -m hte_lab.debug --breakpoint        # PYTHONBREAKPOINT=0 skips the stop
+```

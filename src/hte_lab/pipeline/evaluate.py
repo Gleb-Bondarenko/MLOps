@@ -103,6 +103,7 @@ def track_evaluation(
 
     tags = tracking.git_tags()
     tags |= tracking.data_tags(PLATES_POINTER, {"train": TRAIN_PATH, "test": TEST_PATH})
+    tags |= tracking.experiment_tags()
 
     history: list[float] = []
     artifacts = [model_path, metrics_path, PARAMS_PATH]
