@@ -1,7 +1,8 @@
 """Tests of the HTTP service, through FastAPI's test client, without Docker."""
 
-from pathlib import Path
 from importlib import metadata
+from pathlib import Path
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
