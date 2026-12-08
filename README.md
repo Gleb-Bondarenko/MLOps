@@ -17,28 +17,33 @@ experiment tracking, model registry, containers, Kubernetes and CI.
 The lab runs as a loop. A virtual HTE lab replays the original screen one
 plate at a time; every new plate becomes a new version of the data, the
 pipeline retrains the yield model and records every evaluation in MLflow, and
-a planner will use the model's predictions to choose the next reactions.
-Dashed parts are planned for later homework.
+a chosen version is promoted in the model registry. A prediction service and
+a planner will use the champion model to choose the next reactions. Dashed
+parts are planned for later homework.
 
 ```mermaid
 flowchart LR
     lab["Virtual HTE lab<br/>replays the original screen"] -->|"new plate of results"| data[("Versioned data<br/>DVC + Backblaze B2")]
-    data --> pipeline["Training pipeline<br/>prepare → train → evaluate"]
-    pipeline -->|"every evaluation"| mlflow[("MLflow<br/>runs · metrics · artifacts")]
-    pipeline --> model["Yield model"]
-    model -->|"predicted yields"| planner["Experiment planner"]
+    data --> pipeline["Training pipeline<br/>prepare → train → export → evaluate"]
+    pipeline -->|"every evaluation"| mlflow[("MLflow tracking<br/>runs · metrics · ONNX models")]
+    mlflow -->|"register · promote"| registry[("Model registry<br/>@champion · @challenger")]
+    registry -->|"ONNX @champion"| service["Prediction service"]
+    service -->|"predicted yields"| planner["Experiment planner"]
     planner -->|"next reactions to run"| lab
     classDef planned stroke-dasharray: 5 5
-    class planner planned
+    class service,planner planned
 ```
 
 ### Data pipeline
 
+
 Raw plates are downloaded from the original publication at a pinned commit and
 versioned with DVC. The pipeline trains two models on the same split — an
-additive ridge baseline and a neural network — and evaluates both on the same
-test set. Every stage reads its own section of `params.yaml`; DVC re-runs only
-the stages whose code, data or parameters changed.
+additive ridge baseline and a neural network — exports the network to ONNX,
+checks that the exported graph gives the same yields, and evaluates both
+models on the same test set. Every stage reads its own section of
+`params.yaml`; DVC re-runs only the stages whose code, data or parameters
+changed.
 
 ```mermaid
 flowchart LR
@@ -50,8 +55,11 @@ flowchart LR
     splits --> train_mlp("train_mlp<br/>PyTorch MLP")
     train --> baseline["baseline.joblib"]
     train_mlp --> mlp["mlp.pt"]
+    mlp --> export("export_onnx<br/>ONNX · parity check")
+    export --> onnx["mlp.onnx"]
     baseline --> evaluate("evaluate")
     mlp --> evaluate_mlp("evaluate_mlp")
+    onnx --> evaluate_mlp
     evaluate --> m1["metrics/<br/>baseline.json"]
     evaluate_mlp --> m2["metrics/<br/>mlp.json"]
 ```
@@ -86,10 +94,11 @@ were run, the share of the truly best 10% that would be found.
 
 Repeated over five seeds, the MLP's dropout of 0.1 lowers the test RMSE by
 0.44 points compared with no dropout, in every one of the five seed pairs
-(p = 0.005); see [HW6](reports/hw6.md).
+(p = 0.005); see [HW6](reports/hw6.md). The ONNX export of the MLP agrees with
+PyTorch to within 0.00002 points of yield on every test reaction; see
+[HW7](reports/hw7.md).
 
 ## Data
-
 
 The project uses the Buchwald–Hartwig HTE dataset of Ahneman et al.,
 *Science* **2018**, 360, 186–190 (DOI: 10.1126/science.aar5169), published in
@@ -100,6 +109,7 @@ with a measured yield.
 
 ## Repository structure
 
+
 ```text
 MLOps/
 ├── README.md
@@ -107,7 +117,7 @@ MLOps/
 ├── uv.lock                 # pinned dependency versions
 ├── .python-version         # Python version used by uv
 ├── .dvc/config             # DVC settings: Backblaze B2 remote
-├── dvc.yaml                # pipeline: prepare -> train / train_mlp -> evaluate
+├── dvc.yaml                # pipeline: prepare -> train / train_mlp -> export -> evaluate
 ├── dvc.lock                # hashes of the last pipeline run
 ├── params.yaml             # pipeline parameters
 ├── src/hte_lab/            # project package
@@ -117,7 +127,10 @@ MLOps/
 │   ├── space.py            # reaction space: all reagent combinations
 │   ├── features.py         # one-hot encoding of reactions
 │   ├── model.py            # PyTorch MLP: dataset, batches, network, training
-│   ├── tracking.py         # MLflow runs: params, metrics, tags, artifacts
+│   ├── onnx_export.py      # ONNX export and parity check against PyTorch
+│   ├── serving.py          # ONNX Runtime predictions without PyTorch
+│   ├── tracking.py         # MLflow runs: params, metrics, tags, ONNX model
+│   ├── registry.py         # MLflow model registry: register, promote, load
 │   ├── plots.py            # parity plot saved with every run
 │   ├── compare.py          # seed-repeated comparisons from MLflow runs
 │   ├── profiling.py        # torch.profiler report of the training loop
@@ -128,8 +141,8 @@ MLOps/
 ├── data/
 │   ├── plates.dvc          # pointer to the raw plate files stored with DVC
 │   └── prepared/           # train/test split (DVC) and data summary (Git)
-├── models/                 # trained models (DVC)
-├── metrics/                # model metrics and training curve (Git)
+├── models/                 # trained models and the ONNX graph (DVC)
+├── metrics/                # model metrics, training curve, ONNX parity (Git)
 ├── scripts/                # data download scripts
 ├── tests/                  # unit, integration and e2e tests
 └── reports/                # one report per homework
@@ -145,7 +158,7 @@ MLOps/
 | 4 | Testing the ML pipeline | Done | [reports/hw4.md](reports/hw4.md) |
 | 5 | Experiment tracking with MLflow | Done | [reports/hw5.md](reports/hw5.md) |
 | 6 | DVC experiments and profiling | Done | [reports/hw6.md](reports/hw6.md) |
-| 7 | Model registry and ONNX export | Planned | — |
+| 7 | Model registry and ONNX export | Done | [reports/hw7.md](reports/hw7.md) |
 | 8 | Docker | Planned | — |
 | 9 | Docker Compose | Planned | — |
 | 10 | Kubernetes | Planned | — |
@@ -188,7 +201,6 @@ Without access, rebuild everything from the public source. The download is
 pinned to one commit, so the files are byte-for-byte identical to the
 versioned ones and DVC recognises them by hash:
 
-
 ```bash
 uv run python scripts/fetch_plates.py --plates 1 2 3
 uv run dvc repro
@@ -197,8 +209,10 @@ uv run dvc metrics show
 
 ## Experiment tracking
 
+
 Every evaluation stage records an MLflow run in a local SQLite database,
-`mlflow.db`, so no server has to be running while the pipeline works. To
+`mlflow.db`, so no server has to be running while the pipeline works. An MLP
+run also logs the ONNX graph as an MLflow model, ready for the registry. To
 browse and compare runs, start the MLflow UI and open
 <http://127.0.0.1:5000>:
 
@@ -239,7 +253,9 @@ uv run python -m hte_lab.compare --factor mlp.dropout
 ```
 
 `compare` pairs the runs by seed and prints mean ± standard deviation per
-setting and the paired differences with a t-test.
+setting and the paired differences with a t-test. Create an MLflow
+experiment from the repository root before running experiments into it:
+MLflow fixes where an experiment stores its files when it is created.
 
 The profiler measures the pipeline's own training step and writes a trace and
 CPU and memory tables to `profiling/`; the debug run trains briefly with
@@ -250,3 +266,28 @@ uv run python -m hte_lab.profiling                 # batch size from params.yaml
 uv run python -m hte_lab.profiling --batch-size 512 --output-dir profiling/batch512
 uv run python -m hte_lab.debug --breakpoint        # PYTHONBREAKPOINT=0 skips the stop
 ```
+
+## Model registry and ONNX
+
+The `export_onnx` stage writes `models/mlp.onnx`: the network plus the step
+to percent yield clipped to 0–100%, with a dynamic batch axis and the order
+of the 45 reagent features in the file's metadata. The stage fails if any
+test reaction's yield differs from PyTorch's by more than 0.001 points.
+`hte_lab.serving` runs the graph with ONNX Runtime and never imports PyTorch.
+
+Registered versions of the model live in the MLflow registry as
+`hte-lab-yield-mlp`; the alias `champion` points at the version in use and
+`challenger` at a candidate:
+
+```bash
+uv run python -m hte_lab.registry register --alias champion  # newest MLP run
+uv run python -m hte_lab.registry register                   # a challenger
+uv run python -m hte_lab.registry list
+uv run python -m hte_lab.registry promote --version 2        # champion -> 2
+uv run python -m hte_lab.registry promote --version 1        # roll back
+uv run python -m hte_lab.registry predict --model champion   # without torch
+```
+
+Each version's description is generated from its source run: architecture,
+test metrics, git commit and data hashes. A version left without aliases is
+tagged `archived=true` and can be promoted again.
