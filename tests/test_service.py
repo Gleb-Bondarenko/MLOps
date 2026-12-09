@@ -1,5 +1,6 @@
 """Tests of the HTTP service, through FastAPI's test client, without Docker."""
 
+import hashlib
 from importlib import metadata
 from pathlib import Path
 
@@ -59,8 +60,18 @@ def test_health_describes_the_model(served: TestClient) -> None:
     assert health.status_code == 200
     body = health.json()
     assert body["status"] == "ok"
+    assert body["version"] == metadata.version("hte-lab")
     assert body["n_features"] == 45
     assert body["providers"] == ["CPUExecutionProvider"]
+    digest = hashlib.sha256(MLP_ONNX_PATH.read_bytes()).hexdigest()
+    assert body["model_sha256"] == digest[:12]
+
+
+def test_liveness_does_not_depend_on_the_model(client: TestClient) -> None:
+    assert client.get("/health").status_code == 503  # not ready: no model
+    live = client.get("/live")
+    assert live.status_code == 200  # but alive: nothing to restart
+    assert live.json()["status"] == "alive"
 
 
 def test_reagents_lists_names_by_role(served: TestClient) -> None:
