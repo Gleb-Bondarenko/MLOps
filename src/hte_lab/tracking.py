@@ -107,7 +107,11 @@ def run_author() -> str:
 
 
 def git_tags() -> dict[str, str]:
-    """Commit, branch and whether the working tree has uncommitted changes."""
+    """Commit, branch and whether the working tree has uncommitted changes.
+
+    A container has neither git nor the repository; there the commit comes
+    from HTE_LAB_GIT_COMMIT, which the image records when it is built.
+    """
     try:
         return {
             "git.commit": _git("rev-parse", "HEAD"),
@@ -116,7 +120,7 @@ def git_tags() -> dict[str, str]:
         }
     except (OSError, subprocess.CalledProcessError):
         return {
-            "git.commit": "unknown",
+            "git.commit": os.environ.get("HTE_LAB_GIT_COMMIT", "").strip() or "unknown",
             "git.branch": "unknown",
             "git.dirty": "unknown",
         }
