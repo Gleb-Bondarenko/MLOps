@@ -1,0 +1,24 @@
+# A bare pod, for comparison with the Deployment: nothing owns it, so once it
+# is deleted nobody recreates it.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hte-lab-serve-bare
+  labels:
+    app: hte-lab-serve-bare
+spec:
+  containers:
+    - name: serve
+      image: hte-lab-serve:0.11.0
+      imagePullPolicy: IfNotPresent
+      ports:
+        - name: http
+          containerPort: 8000
+      volumeMounts:
+        - name: model
+          mountPath: /models
+          readOnly: true
+  volumes:
+    - name: model
+      configMap:
+        name: hte-lab-model-v1

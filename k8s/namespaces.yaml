@@ -1,0 +1,15 @@
+# Two environments in one cluster: names, objects and access rules are kept
+# apart; the nodes, their CPU and memory, and node ports are shared.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stage
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: production
+  labels:
+    app.kubernetes.io/part-of: hte-lab
