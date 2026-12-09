@@ -1,0 +1,69 @@
+# The whole lab on one machine: an MLflow server, the training job and the
+# prediction service, started in order with one command:
+#   docker compose up -d
+# The training job logs its evaluation run and ONNX model to the MLflow
+# server and leaves the graph in the shared "models" volume, which the
+# service mounts read-only.
+
+name: hte-lab
+
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    command: >-
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+      --allowed-hosts mlflow:5000,localhost:5000,127.0.0.1:5000
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - mlflow-data:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  train:
+    image: hte-lab-train:0.10.0
+    build:
+      context: .
+      dockerfile: docker/train.Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    command: ["sh", "-c", "python -m hte_lab.pipeline.build_model && python -m hte_lab.pipeline.evaluate mlp"]
+    environment:
+      HTE_LAB_TRACKING: "on"
+      HTE_LAB_RUN_NAME: compose
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - train-work:/work
+      - ./params.yaml:/work/params.yaml:ro
+      - ./data/plates:/work/data/plates:ro
+      - models:/work/models
+    depends_on:
+      mlflow:
+        condition: service_healthy
+
+  serve:
+    image: hte-lab-serve:0.10.0
+    build:
+      context: .
+      dockerfile: docker/serve.Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - models:/models:ro
+    depends_on:
+      train:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  mlflow-data:
+  train-work:
+  models:

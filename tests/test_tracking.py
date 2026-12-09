@@ -105,6 +105,19 @@ def test_git_tags_without_git(monkeypatch: pytest.MonkeyPatch) -> None:
     assert set(tracking.git_tags().values()) == {"unknown"}
 
 
+def test_container_records_the_commit_it_was_built_from(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def no_git(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(subprocess, "run", no_git)
+    monkeypatch.setenv("HTE_LAB_GIT_COMMIT", "3247769abc")
+    tags = tracking.git_tags()
+    assert tags["git.commit"] == "3247769abc"
+    assert tags["git.branch"] == "unknown"
+
+
 def test_run_author_comes_from_git(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_git(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         assert args == ["git", "config", "user.name"]
