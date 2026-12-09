@@ -141,6 +141,7 @@ MLOps/
 │   ├── pipeline/           # pipeline stages
 │   └── resources/
 │       └── reagents.csv    # 45 reagents of the original screen
+├── compose.yaml            # the whole lab: MLflow server, training job, service
 ├── docker/                 # Dockerfiles: training job and prediction service
 ├── data/
 │   ├── plates.dvc          # pointer to the raw plate files stored with DVC
@@ -164,7 +165,7 @@ MLOps/
 | 6 | DVC experiments and profiling | Done | [reports/hw6.md](reports/hw6.md) |
 | 7 | Model registry and ONNX export | Done | [reports/hw7.md](reports/hw7.md) |
 | 8 | Docker | Done | [reports/hw8.md](reports/hw8.md) |
-| 9 | Docker Compose | Planned | — |
+| 9 | Docker Compose | Done | [reports/hw9.md](reports/hw9.md) |
 | 10 | Kubernetes | Planned | — |
 | 11 | ConfigMaps, Secrets and storage | Planned | — |
 | 12 | Continuous integration | Planned | — |
@@ -304,8 +305,8 @@ service (FastAPI and ONNX Runtime, about 0.5 GB, no PyTorch). Build them from
 the repository root:
 
 ```bash
-docker build -f docker/train.Dockerfile -t hte-lab-train:0.9.0 .
-docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.9.0 .
+docker build -f docker/train.Dockerfile -t hte-lab-train:0.10.0 .
+docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.10.0 .
 ```
 
 The training job reads `params.yaml` and `data/plates` from a mounted folder
@@ -313,7 +314,7 @@ and writes the prepared data, the model and its ONNX graph back there:
 
 ```bash
 mkdir -p train-run/data && cp params.yaml train-run/ && cp -r data/plates train-run/data/
-docker run --rm -v "$PWD/train-run:/work" hte-lab-train:0.9.0
+docker run --rm -v "$PWD/train-run:/work" hte-lab-train:0.10.0
 ```
 
 The service reads the ONNX graph from a read-only volume, so one image
@@ -321,7 +322,7 @@ serves any model version; without a graph it answers 503 and explains what
 to mount. Interactive API docs are at <http://127.0.0.1:8000/docs>:
 
 ```bash
-docker run -d --name hte-serve -p 8000:8000 -v "$PWD/models:/models:ro" hte-lab-serve:0.9.0
+docker run -d --name hte-serve -p 8000:8000 -v "$PWD/models:/models:ro" hte-lab-serve:0.10.0
 curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
   -d '{"reactions": [{"aryl_halide": "1-iodo-4-methoxybenzene", "ligand": "AdBrettPhos",
        "base": "MTBD", "additive": "5-phenylisoxazole"}]}'
@@ -332,3 +333,34 @@ curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
 | `GET /health` | 200 with a description of the model, or 503 when no graph is mounted |
 | `GET /reagents` | the accepted reagent names by role |
 | `POST /predict` | yields in percent; 422 for an unknown reagent or a malformed request |
+
+## The lab with Docker Compose
+
+`compose.yaml` starts the whole lab on one machine: an MLflow server, the
+training job and the prediction service, in order. The job waits for the
+server to be healthy, logs its evaluation run and ONNX model to it at
+`http://mlflow:5000` and leaves the graph in a shared volume; the service
+starts once the job has finished and mounts that volume read-only.
+
+```mermaid
+flowchart LR
+    mlflow["mlflow<br/>MLflow server :5000"]
+    train["train<br/>prepare → train → export → evaluate"]
+    serve["serve<br/>FastAPI :8000"]
+    train -->|"runs, ONNX model"| mlflow
+    train -->|"models volume"| serve
+    mlflow -. "1. healthy" .-> train
+    train -. "2. exit code 0" .-> serve
+```
+
+```bash
+export GIT_COMMIT=$(git rev-parse HEAD)   # recorded in the images and the runs
+docker compose build
+docker compose up -d
+docker compose ps -a                      # mlflow healthy, train Exited (0), serve healthy
+docker compose run --rm train python -m hte_lab.registry register --alias champion
+docker compose down                       # the volumes, and the server's data, stay
+```
+
+The MLflow UI is at <http://127.0.0.1:5000> and the service at
+<http://127.0.0.1:8000/docs>; both ports are published on localhost only.
