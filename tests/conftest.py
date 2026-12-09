@@ -83,6 +83,7 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "MLFLOW_TRACKING_URI",
         "MLFLOW_EXPERIMENT_NAME",
         "DVC_EXP_NAME",
+        "HTE_LAB_GIT_COMMIT",
     ):
         monkeypatch.delenv(name, raising=False)
 
