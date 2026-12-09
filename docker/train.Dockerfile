@@ -34,6 +34,10 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     HTE_LAB_TRACKING=off
 # The commit the image is built from: a label for people, a variable for runs.
+ENV PATH="/opt/venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1 \
+    HTE_LAB_TRACKING=off \
+    GIT_PYTHON_REFRESH=quiet
 ARG GIT_COMMIT=unknown
 LABEL org.opencontainers.image.revision="${GIT_COMMIT}" \
       org.opencontainers.image.source="https://github.com/Gleb-Bondarenko/MLOps"
