@@ -1,0 +1,18 @@
+# A stable address in front of the changing replicas: it sends traffic to
+# every ready pod labelled app=hte-lab-serve. NodePort 30080 is published on
+# localhost by the kind configuration.
+apiVersion: v1
+kind: Service
+metadata:
+  name: hte-lab-serve
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+spec:
+  type: NodePort
+  selector:
+    app: hte-lab-serve
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080
