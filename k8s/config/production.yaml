@@ -1,0 +1,11 @@
+# Settings of the service in production; see stage.yaml. Same keys, other
+# values: a smaller batch limit keeps one client from holding a replica busy.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hte-lab-config
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+data:
+  HTE_LAB_MODEL_PATH: /models/mlp.onnx
+  HTE_LAB_MAX_REACTIONS: "96"

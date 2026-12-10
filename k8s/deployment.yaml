@@ -1,6 +1,9 @@
 # The prediction service: Kubernetes keeps three replicas running, replaces
 # any that fail and rolls out changes one replica at a time.
 # Apply into a namespace: kubectl -n stage apply -f k8s/deployment.yaml
+# The namespace must hold what the pods refer to: the ConfigMap hte-lab-config
+# (k8s/config/), the Secret hte-lab-api (created with kubectl, not stored in
+# Git) and the claim hte-lab-models with the model files (k8s/storage/).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -33,17 +36,28 @@ spec:
           # Loaded into the nodes with kind load, not pulled from a registry:
           # IfNotPresent uses the node's copy; Always would look for it on
           # Docker Hub and fail.
-          image: hte-lab-serve:0.11.0
+          image: hte-lab-serve:0.12.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8000
+          # The environment's settings, every key of the ConfigMap as a variable.
+          envFrom:
+            - configMapRef:
+                name: hte-lab-config
+          # The key comes from a Secret; only the reference is written here.
           env:
-            - name: HTE_LAB_MODEL_PATH
-              value: /models/mlp.onnx
+            - name: HTE_LAB_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: hte-lab-api
+                  key: api-key
+          # subPath picks one model version's folder of the volume; the
+          # service sees it as /models/mlp.onnx.
           volumeMounts:
             - name: model
               mountPath: /models
+              subPath: v1
               readOnly: true
           # Ready: has a model and may receive traffic. Fails with 503 until
           # the graph is there, which keeps the replica out of the Service.
@@ -85,9 +99,11 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-      # The model is data, not code: here a ConfigMap, up to 1 MiB, enough for
-      # a 70 KB graph. A new model version is a new ConfigMap and a rollout.
+      # The model is data, not code: the versions live on a persistent volume,
+      # with no 1 MiB limit as a ConfigMap has, and outlive every pod. A new
+      # version is a new folder and a rollout that changes subPath.
       volumes:
         - name: model
-          configMap:
-            name: hte-lab-model-v1
+          persistentVolumeClaim:
+            claimName: hte-lab-models
+            readOnly: true

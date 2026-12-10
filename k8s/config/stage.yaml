@@ -1,0 +1,15 @@
+# Settings of the service in stage: plain values that differ between
+# environments, read by the pods as environment variables (envFrom). The
+# image stays the same everywhere; only this file differs.
+# Pods read it when they start: after a change, restart them with
+#   kubectl -n stage rollout restart deployment/hte-lab-serve
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hte-lab-config
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+data:
+  HTE_LAB_MODEL_PATH: /models/mlp.onnx
+  # Stage takes large batches, for tests of a whole plate at once.
+  HTE_LAB_MAX_REACTIONS: "1536"
