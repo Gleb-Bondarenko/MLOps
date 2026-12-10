@@ -65,6 +65,14 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
+          # On deletion a pod is taken out of the Service and sent SIGTERM at
+          # the same moment, and the network catches up a little later. Waiting
+          # five seconds first lets the Service stop routing to the pod before
+          # it stops answering, so a rollout drops no requests.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           resources:
             requests:
               cpu: 100m

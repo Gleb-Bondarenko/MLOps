@@ -18,8 +18,9 @@ The lab runs as a loop. A virtual HTE lab replays the original screen one
 plate at a time; every new plate becomes a new version of the data, the
 pipeline retrains the yield model and records every evaluation in MLflow, and
 a chosen version is promoted in the model registry. A prediction service in a
-container answers yields for reactions given by reagent names; a planner will
-use it to choose the next reactions. Dashed parts are planned for later
+container answers yields for reactions given by reagent names; in Kubernetes
+it runs as three replicas and takes new model versions without downtime. A
+planner will use it to choose the next reactions. Dashed parts are planned for later
 homework.
 
 ```mermaid
@@ -28,7 +29,7 @@ flowchart LR
     data --> pipeline["Training pipeline<br/>prepare → train → export → evaluate"]
     pipeline -->|"every evaluation"| mlflow[("MLflow tracking<br/>runs · metrics · ONNX models")]
     mlflow -->|"register · promote"| registry[("Model registry<br/>@champion · @challenger")]
-    registry -->|"ONNX graph, mounted read-only"| service["Prediction service<br/>FastAPI · ONNX Runtime · Docker"]
+    registry -->|"ONNX graph, mounted read-only"| service["Prediction service<br/>FastAPI · ONNX Runtime<br/>Docker · Kubernetes"]
     service -->|"predicted yields"| planner["Experiment planner"]
     planner -->|"next reactions to run"| lab
     classDef planned stroke-dasharray: 5 5
@@ -143,12 +144,13 @@ MLOps/
 │       └── reagents.csv    # 45 reagents of the original screen
 ├── compose.yaml            # the whole lab: MLflow server, training job, service
 ├── docker/                 # Dockerfiles: training job and prediction service
+├── k8s/                    # Kubernetes: kind cluster, Deployment, Services, rollout patch
 ├── data/
 │   ├── plates.dvc          # pointer to the raw plate files stored with DVC
 │   └── prepared/           # train/test split (DVC) and data summary (Git)
 ├── models/                 # trained models and the ONNX graph (DVC)
 ├── metrics/                # model metrics, training curve, ONNX parity (Git)
-├── scripts/                # data download scripts
+├── scripts/                # data download; watching the service during a rollout
 ├── tests/                  # unit, integration and e2e tests
 └── reports/                # one report per homework
 ```
@@ -166,7 +168,7 @@ MLOps/
 | 7 | Model registry and ONNX export | Done | [reports/hw7.md](reports/hw7.md) |
 | 8 | Docker | Done | [reports/hw8.md](reports/hw8.md) |
 | 9 | Docker Compose | Done | [reports/hw9.md](reports/hw9.md) |
-| 10 | Kubernetes | Planned | — |
+| 10 | Kubernetes | Done | [reports/hw10.md](reports/hw10.md) |
 | 11 | ConfigMaps, Secrets and storage | Planned | — |
 | 12 | Continuous integration | Planned | — |
 
@@ -305,8 +307,8 @@ service (FastAPI and ONNX Runtime, about 0.5 GB, no PyTorch). Build them from
 the repository root:
 
 ```bash
-docker build -f docker/train.Dockerfile -t hte-lab-train:0.10.0 .
-docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.10.0 .
+docker build -f docker/train.Dockerfile -t hte-lab-train:0.11.0 .
+docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.11.0 .
 ```
 
 The training job reads `params.yaml` and `data/plates` from a mounted folder
@@ -314,7 +316,7 @@ and writes the prepared data, the model and its ONNX graph back there:
 
 ```bash
 mkdir -p train-run/data && cp params.yaml train-run/ && cp -r data/plates train-run/data/
-docker run --rm -v "$PWD/train-run:/work" hte-lab-train:0.10.0
+docker run --rm -v "$PWD/train-run:/work" hte-lab-train:0.11.0
 ```
 
 The service reads the ONNX graph from a read-only volume, so one image
@@ -322,7 +324,7 @@ serves any model version; without a graph it answers 503 and explains what
 to mount. Interactive API docs are at <http://127.0.0.1:8000/docs>:
 
 ```bash
-docker run -d --name hte-serve -p 8000:8000 -v "$PWD/models:/models:ro" hte-lab-serve:0.10.0
+docker run -d --name hte-serve -p 8000:8000 -v "$PWD/models:/models:ro" hte-lab-serve:0.11.0
 curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
   -d '{"reactions": [{"aryl_halide": "1-iodo-4-methoxybenzene", "ligand": "AdBrettPhos",
        "base": "MTBD", "additive": "5-phenylisoxazole"}]}'
@@ -330,7 +332,8 @@ curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
 
 | Endpoint | Answer |
 |---|---|
-| `GET /health` | 200 with a description of the model, or 503 when no graph is mounted |
+| `GET /health` | readiness: 200 with the model and its SHA-256, or 503 when no graph is mounted |
+| `GET /live` | liveness: 200 whenever the process answers, model or not |
 | `GET /reagents` | the accepted reagent names by role |
 | `POST /predict` | yields in percent; 422 for an unknown reagent or a malformed request |
 
@@ -364,3 +367,55 @@ docker compose down                       # the volumes, and the server's data, 
 
 The MLflow UI is at <http://127.0.0.1:5000> and the service at
 <http://127.0.0.1:8000/docs>; both ports are published on localhost only.
+
+## Kubernetes
+
+The service runs in a local [kind](https://kind.sigs.k8s.io/) cluster: one
+control plane and three workers, Kubernetes 1.36 pinned by the node image's
+digest, and two namespaces, `stage` and `production`. A Deployment keeps
+three replicas, replaces any that fail and rolls out changes one replica at a
+time without stopping a working one. The model is a ConfigMap mounted at
+`/models`; a new model version is a new ConfigMap and a rollout.
+
+```mermaid
+flowchart LR
+    client["Client<br/>127.0.0.1:30080"] --> svc["Service hte-lab-serve<br/>NodePort 30080"]
+    svc --> p1["Pod 1"]
+    svc --> p2["Pod 2"]
+    svc --> p3["Pod 3"]
+    deploy["Deployment<br/>3 replicas, rolling update"] --> rs["ReplicaSet<br/>one per pod template"]
+    rs --> p1
+    rs --> p2
+    rs --> p3
+    cm[("ConfigMap<br/>hte-lab-model-v1")] -. "/models, read-only" .-> p1
+    cm -.-> p2
+    cm -.-> p3
+```
+
+```bash
+docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.11.0 --build-arg GIT_COMMIT=$(git rev-parse HEAD) .
+kind create cluster --config k8s/kind-config.yaml
+kind load docker-image hte-lab-serve:0.11.0 --name hte-lab
+kubectl apply -f k8s/namespaces.yaml
+kubectl -n stage create configmap hte-lab-model-v1 --from-file=mlp.onnx=models/mlp.onnx
+kubectl -n stage apply -f k8s/deployment.yaml -f k8s/service.yaml
+kubectl -n stage rollout status deployment/hte-lab-serve
+curl http://127.0.0.1:30080/health
+```
+
+`/health` (readiness) keeps a replica out of the Service until it has a
+model; `/live` (liveness) restarts only a process that stopped answering.
+To roll out another model, create its ConfigMap and apply the patch, while
+`scripts/watch_rollout.py` shows which model answers and whether any request
+fails:
+
+```bash
+kubectl -n stage create configmap hte-lab-model-v2 --from-file=mlp.onnx=train-run/models/mlp.onnx
+uv run python scripts/watch_rollout.py --seconds 60   # in another terminal
+kubectl -n stage patch deployment hte-lab-serve --patch-file k8s/rollout/model-v2.yaml
+kubectl -n stage rollout history deployment/hte-lab-serve
+kubectl -n stage rollout undo deployment/hte-lab-serve   # back to the previous revision
+```
+
+Production uses the same Deployment with `k8s/service-production.yaml` on
+port 30081. `kind delete cluster --name hte-lab` removes the cluster.
