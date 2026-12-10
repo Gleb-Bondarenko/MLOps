@@ -118,7 +118,7 @@ the same line to `0.2.1`, and merging the hotfix into `develop` stopped with a
 conflict in `uv.lock`. The conflict was resolved by taking the hotfix version
 (`git checkout --theirs uv.lock`) and regenerating the file with `uv lock`;
 lock files are generated, so they are never edited by hand. Lesson: run
-`uv lock` before committing a version bump. HW12 adds `uv lock --check` to CI,
+`uv lock` before committing a version bump. Extra task adds `uv lock --check` to CI,
 which fails when the lock file is out of date.
 
 **A file left out of a commit.** The catalog fetch script stayed untracked when

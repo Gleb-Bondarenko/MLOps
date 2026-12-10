@@ -153,7 +153,7 @@ to train the reference model.
   added again. Counting tests is a cheap check that a change only adds.
 - **Lint errors hidden by test output.** An earlier commit carried unsorted
   imports: `ruff check` failed, but the error scrolled away under the test
-  run of the same command block. CI in HW12 will block such a commit.
+  run of the same command block. CI will block such a commit.
 
 ## How to reproduce
 
