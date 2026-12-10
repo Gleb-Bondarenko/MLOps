@@ -175,7 +175,7 @@ MLOps/
 | 9 | Docker Compose | Done | [reports/hw9.md](reports/hw9.md) |
 | 10 | Kubernetes | Done | [reports/hw10.md](reports/hw10.md) |
 | 11 | ConfigMaps, Secrets and storage | Done | [reports/hw11.md](reports/hw11.md) |
-| 12 | Continuous integration | Done | [reports/hw12.md](reports/hw12.md) |
+| Extra | Continuous integration (beyond the course assignments) | Done | [reports/extra-ci.md](reports/extra-ci.md) |
 
 ## Quick start
 
