@@ -15,6 +15,21 @@ def load(name: str) -> dict:
     return yaml.safe_load((K8S / name).read_text(encoding="utf-8"))
 
 
+def load_all(name: str) -> dict[str, dict]:
+    """Every object of a multi-document file, by kind."""
+    text = (K8S / name).read_text(encoding="utf-8")
+    return {doc["kind"]: doc for doc in yaml.safe_load_all(text)}
+
+
+def quantity(value: str) -> float:
+    """CPU in cores or memory in MiB, from Kubernetes notation."""
+    units = {"m": 0.001, "Mi": 1, "Gi": 1024}
+    for suffix, factor in units.items():
+        if value.endswith(suffix):
+            return float(value.removesuffix(suffix)) * factor
+    return float(value)
+
+
 @pytest.fixture(scope="module")
 def deployment() -> dict:
     return load("deployment.yaml")
@@ -64,20 +79,55 @@ def test_image_is_pinned_and_loaded_into_the_nodes(container: dict) -> None:
 def test_model_is_mounted_where_the_service_reads_it(
     deployment: dict, container: dict
 ) -> None:
-    env = {item["name"]: item["value"] for item in container["env"]}
     (mount,) = container["volumeMounts"]
     assert mount["readOnly"] is True
-    assert env["HTE_LAB_MODEL_PATH"].startswith(mount["mountPath"] + "/")
+    (source,) = container["envFrom"]
+    for environment in ("stage", "production"):
+        config = load(f"config/{environment}.yaml")
+        assert config["metadata"]["name"] == source["configMapRef"]["name"]
+        path = config["data"]["HTE_LAB_MODEL_PATH"]
+        assert path.startswith(mount["mountPath"] + "/"), environment
     (volume,) = deployment["spec"]["template"]["spec"]["volumes"]
     assert volume["name"] == mount["name"]
+    claim = load("storage/models-pvc.yaml")["metadata"]["name"]
+    assert volume["persistentVolumeClaim"] == {"claimName": claim, "readOnly": True}
 
 
-def test_rollout_patch_changes_only_the_model_volume(deployment: dict) -> None:
+def test_environments_set_the_same_keys() -> None:
+    stage = load("config/stage.yaml")["data"]
+    production = load("config/production.yaml")["data"]
+    assert stage.keys() == production.keys()
+    assert all(isinstance(value, str) for value in stage.values())
+
+
+def test_the_key_is_referenced_never_stored(container: dict) -> None:
+    (item,) = [e for e in container["env"] if e["name"] == "HTE_LAB_API_KEY"]
+    assert "value" not in item
+    assert item["valueFrom"]["secretKeyRef"]["name"] == "hte-lab-api"
+    for path in K8S.rglob("*.yaml"):
+        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+            assert doc.get("kind") != "Secret", path
+
+
+def test_rollout_patch_changes_only_the_model_version(container: dict) -> None:
     patch = load("rollout/model-v2.yaml")["spec"]["template"]["spec"]
-    (volume,) = patch["volumes"]
-    current = deployment["spec"]["template"]["spec"]["volumes"][0]
-    assert volume["name"] == current["name"]
-    assert volume["configMap"]["name"] != current["configMap"]["name"]
+    (patched,) = patch["containers"]
+    (mount,) = patched["volumeMounts"]
+    (current,) = container["volumeMounts"]
+    assert patched["name"] == container["name"]
+    assert mount["mountPath"] == current["mountPath"]  # the key it merges on
+    assert mount["subPath"] != current["subPath"]
+
+
+def test_a_rollout_fits_the_quota(deployment: dict, container: dict) -> None:
+    hard = load_all("quota.yaml")["ResourceQuota"]["spec"]["hard"]
+    surge = deployment["spec"]["strategy"]["rollingUpdate"]["maxSurge"]
+    pods = deployment["spec"]["replicas"] + surge
+    assert pods < int(hard["pods"])  # with room for a helper pod
+    for kind in ("requests", "limits"):
+        for resource in ("cpu", "memory"):
+            used = pods * quantity(container["resources"][kind][resource])
+            assert used < quantity(hard[f"{kind}.{resource}"]), (kind, resource)
 
 
 def test_runs_unprivileged_with_resource_limits(

@@ -1,0 +1,55 @@
+# Demonstration, not part of the service: what happens to data in a volume.
+# The pod appends a line to a file in its claim on every start and prints the
+# file. Delete and re-apply only the pod, and the old lines are still there;
+# delete the claim, and the "standard" class deletes the volume with it.
+#   kubectl -n stage apply -f k8s/demo/scratch-volume.yaml
+#   kubectl -n stage logs scratch-writer
+#   kubectl -n stage delete pod scratch-writer      # then apply again
+#   kubectl -n stage delete -f k8s/demo/scratch-volume.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: scratch
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: scratch-writer
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+  containers:
+    - name: writer
+      image: hte-lab-serve:0.12.0
+      imagePullPolicy: IfNotPresent
+      command:
+        - sh
+        - -c
+        - |
+          echo "started $(hostname) at $(date -u +%H:%M:%S)" >> /data/starts.log
+          cat /data/starts.log
+          sleep 3600
+      volumeMounts:
+        - name: data
+          mountPath: /data
+      resources:
+        requests:
+          cpu: 50m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: scratch
