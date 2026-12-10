@@ -45,6 +45,16 @@ def test_readiness_needs_the_model_but_liveness_does_not(container: dict) -> Non
     assert container["livenessProbe"]["httpGet"]["path"] == "/live"
 
 
+def test_pod_leaves_the_service_before_it_stops(
+    deployment: dict, container: dict
+) -> None:
+    pause = container["lifecycle"]["preStop"]["sleep"]["seconds"]
+    grace = deployment["spec"]["template"]["spec"].get(
+        "terminationGracePeriodSeconds", 30
+    )
+    assert 0 < pause < grace
+
+
 def test_image_is_pinned_and_loaded_into_the_nodes(container: dict) -> None:
     image = container["image"]
     assert ":" in image and not image.endswith(":latest")
