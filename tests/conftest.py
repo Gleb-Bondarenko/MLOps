@@ -75,7 +75,8 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 
     Tracking is off unless a test turns it on, and the variables one sets for
     experiments (run label, MLflow store and experiment, DVC experiment name)
-    are cleared, so a study running in the same terminal cannot leak in.
+    and for the service (key, batch limit) are cleared, so a study or a key
+    exported in the same terminal cannot leak in.
     """
     monkeypatch.setenv("HTE_LAB_TRACKING", "off")
     for name in (
@@ -84,6 +85,8 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "MLFLOW_EXPERIMENT_NAME",
         "DVC_EXP_NAME",
         "HTE_LAB_GIT_COMMIT",
+        "HTE_LAB_API_KEY",
+        "HTE_LAB_MAX_REACTIONS",
     ):
         monkeypatch.delenv(name, raising=False)
 
