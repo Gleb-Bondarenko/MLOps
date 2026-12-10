@@ -1,0 +1,9 @@
+# Dependabot opens a pull request into develop when an action used in the
+# workflows has a new release, so the pinned versions do not grow old.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly
