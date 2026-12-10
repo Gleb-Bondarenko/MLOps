@@ -7,6 +7,7 @@ from the model file itself: a model and a reagent catalog that disagree are
 caught before the first prediction, not after a wrong one.
 """
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -23,7 +24,11 @@ FEATURES_KEY = "feature_names"
 
 
 class OnnxYieldModel:
-    """An exported yield model, run by ONNX Runtime on the CPU."""
+    """An exported yield model, run by ONNX Runtime on the CPU.
+
+    ``sha256`` identifies the graph's bytes, so a service can report which
+    model version it answers with.
+    """
 
     def __init__(self, path: Path, catalog: ReagentCatalog) -> None:
         """Open the graph and check it against the reagent catalog.
@@ -33,9 +38,13 @@ class OnnxYieldModel:
                 expects other reagents than the catalog has.
         """
         self.path = Path(path)
+        # Opened by path, not from bytes: MLflow stores the weights next to the
+        # graph as external data, which ONNX Runtime finds relative to the path.
         self.session = ort.InferenceSession(
             str(self.path), providers=["CPUExecutionProvider"]
         )
+        self.sha256 = hashlib.sha256(self.path.read_bytes()).hexdigest()
+
         metadata = self.session.get_modelmeta().custom_metadata_map
         if FEATURES_KEY not in metadata:
             raise ValueError(f"{self.path} does not record its feature order")

@@ -28,6 +28,7 @@ from hte_lab.reagents import ROLES, ReagentCatalog
 from hte_lab.serving import OnnxYieldModel
 
 DEFAULT_MODEL_PATH = "/models/mlp.onnx"
+VERSION = metadata.version("hte-lab")
 MAX_REACTIONS = 10_000
 
 
@@ -85,13 +86,28 @@ def load_model() -> OnnxYieldModel:
 app = FastAPI(
     title="HTE Lab yield service",
     description="Yields of Pd-catalysed Buchwald-Hartwig C-N couplings.",
-    version=metadata.version("hte-lab"),
+    version=VERSION,
 )
+
+
+@app.get("/live")
+def live() -> dict[str, str]:
+    """Liveness: the process answers requests.
+
+    It says nothing about the model on purpose. An orchestrator restarts a
+    container whose liveness check fails; a service waiting for its model is
+    not broken, and restarting it would not bring the model.
+    """
+    return {"status": "alive", "version": VERSION}
 
 
 @app.get("/health")
 def health() -> JSONResponse:
-    """Ready (200) with a description of the model, or unavailable (503)."""
+    """Readiness: 200 with the model being served, or 503 without one.
+
+    ``model_sha256`` names the graph by its bytes, so during a rollout each
+    answer shows which model version the replica serves.
+    """
     try:
         model = load_model()
     except (FileNotFoundError, ValueError) as error:
@@ -99,6 +115,7 @@ def health() -> JSONResponse:
             status_code=503,
             content={
                 "status": "unavailable",
+                "version": VERSION,
                 "model_path": str(model_path()),
                 "error": str(error),
             },
@@ -106,7 +123,9 @@ def health() -> JSONResponse:
     return JSONResponse(
         {
             "status": "ok",
+            "version": VERSION,
             "model_path": str(model.path),
+            "model_sha256": model.sha256[:12],
             "n_features": len(model.feature_names),
             "providers": model.session.get_providers(),
         }

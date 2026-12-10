@@ -1,0 +1,14 @@
+# Roll out model version 2, trained in the container (HW8): a strategic merge
+# patch that points the "model" volume at another ConfigMap. Changing the pod
+# template starts a rolling update.
+#   kubectl -n stage patch deployment hte-lab-serve --patch-file k8s/rollout/model-v2.yaml
+spec:
+  template:
+    metadata:
+      annotations:
+        hte-lab/model: v2
+    spec:
+      volumes:
+        - name: model
+          configMap:
+            name: hte-lab-model-v2
