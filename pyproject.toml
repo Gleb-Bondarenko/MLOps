@@ -1,6 +1,6 @@
 [project]
 name = "hte-lab"
-version = "0.12.0"
+version = "1.0.0"
 description = "Virtual HTE lab for Buchwald-Hartwig yields: MLOps course project"
 readme = "README.md"
 authors = [
