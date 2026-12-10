@@ -1,0 +1,35 @@
+# A one-off pod that mounts the model claim read-write, so model files can be
+# copied into it with kubectl cp. The service mounts the same claim read-only.
+# Delete the pod once the files are in place; the files stay in the volume.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hte-lab-models-loader
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+  containers:
+    - name: loader
+      # The service image, already on the nodes: it has sh, tar for kubectl
+      # cp, and sleep to keep the pod running while files are copied.
+      image: hte-lab-serve:0.12.0
+      imagePullPolicy: IfNotPresent
+      command: ["sleep", "3600"]
+      volumeMounts:
+        - name: models
+          mountPath: /models
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
+  volumes:
+    - name: models
+      persistentVolumeClaim:
+        claimName: hte-lab-models

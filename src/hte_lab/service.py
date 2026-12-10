@@ -10,9 +10,18 @@ gets as a read-only volume. One image then serves any version the registry
 promotes. Until a graph is there, the service stays up and answers 503 with
 what to fix; a load that failed is retried on the next request.
 
+Two more settings come from the environment, so one image behaves as each
+deployment needs:
+
+- ``HTE_LAB_API_KEY``: when set, ``POST /predict`` requires the same value in
+  the ``X-API-Key`` header and answers 401 otherwise. Health checks stay open.
+- ``HTE_LAB_MAX_REACTIONS``: the largest batch one request may carry, at most
+  the API's own ceiling of 10,000; a larger batch gets 413.
+
 Run with ``uvicorn hte_lab.service:app``.
 """
 
+import hmac
 import os
 from functools import cache
 from importlib import metadata
@@ -20,8 +29,9 @@ from pathlib import Path
 from typing import Annotated
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Security
 from fastapi.responses import JSONResponse
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from hte_lab.reagents import ROLES, ReagentCatalog
@@ -29,7 +39,8 @@ from hte_lab.serving import OnnxYieldModel
 
 DEFAULT_MODEL_PATH = "/models/mlp.onnx"
 VERSION = metadata.version("hte-lab")
-MAX_REACTIONS = 10_000
+MAX_REACTIONS = 10_000  # the API's ceiling; a deployment may set a lower one
+API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 class Reaction(BaseModel):
@@ -52,6 +63,44 @@ class PredictResponse(BaseModel):
 
 def model_path() -> Path:
     return Path(os.environ.get("HTE_LAB_MODEL_PATH", DEFAULT_MODEL_PATH))
+
+
+def max_reactions() -> int:
+    """The largest batch this deployment accepts.
+
+    Raises:
+        ValueError: If ``HTE_LAB_MAX_REACTIONS`` is not a positive integer.
+    """
+    value = os.environ.get("HTE_LAB_MAX_REACTIONS", "")
+    if not value:
+        return MAX_REACTIONS
+    if not value.isdecimal() or int(value) < 1:
+        raise ValueError(
+            f"HTE_LAB_MAX_REACTIONS must be a positive integer, got {value!r}"
+        )
+    return min(int(value), MAX_REACTIONS)
+
+
+def api_key() -> str:
+    return os.environ.get("HTE_LAB_API_KEY", "")
+
+
+def require_api_key(given: Annotated[str | None, Security(API_KEY_HEADER)]) -> None:
+    """Let a request through only with the deployment's key, if it has one.
+
+    ``hmac.compare_digest`` takes the same time wherever the strings differ;
+    ``==`` stops at the first wrong character, and the time it takes would
+    let an attacker guess the key one character at a time.
+    """
+    expected = api_key()
+    if not expected:
+        return
+    if given is None or not hmac.compare_digest(given.encode(), expected.encode()):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or wrong X-API-Key header: this deployment requires a key.",
+            headers={"WWW-Authenticate": "ApiKey"},
+        )
 
 
 @cache
@@ -106,9 +155,12 @@ def health() -> JSONResponse:
     """Readiness: 200 with the model being served, or 503 without one.
 
     ``model_sha256`` names the graph by its bytes, so during a rollout each
-    answer shows which model version the replica serves.
+    answer shows which model version the replica serves. A broken setting
+    also makes the replica unready, so it never receives traffic. The answer
+    says whether a key is required, never the key itself.
     """
     try:
+        limit = max_reactions()
         model = load_model()
     except (FileNotFoundError, ValueError) as error:
         return JSONResponse(
@@ -128,6 +180,8 @@ def health() -> JSONResponse:
             "model_sha256": model.sha256[:12],
             "n_features": len(model.feature_names),
             "providers": model.session.get_providers(),
+            "max_reactions": limit,
+            "api_key_required": bool(api_key()),
         }
     )
 
@@ -138,9 +192,19 @@ def reagents() -> dict[str, list[str]]:
     return {role: catalog().names(role) for role in ROLES}
 
 
-@app.post("/predict")
+@app.post("/predict", dependencies=[Depends(require_api_key)])
 def predict(request: PredictRequest) -> PredictResponse:
     """Predicted yields of a batch of reactions, in the order given."""
+    try:
+        limit = max_reactions()
+    except ValueError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    if len(request.reactions) > limit:
+        raise HTTPException(
+            status_code=413,
+            detail=f"{len(request.reactions)} reactions in one request; "
+            f"this deployment accepts at most {limit}.",
+        )
     try:
         model = load_model()
     except (FileNotFoundError, ValueError) as error:

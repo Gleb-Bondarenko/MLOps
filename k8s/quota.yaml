@@ -1,0 +1,42 @@
+# Limits on a whole namespace. Apply into each environment:
+#   kubectl -n stage apply -f k8s/quota.yaml
+# ResourceQuota caps the sum over all pods in the namespace. The numbers fit
+# the service with room for a rollout: three replicas plus the one extra of
+# a rolling update take 400m CPU and 1 GiB by requests, 2 CPU and 2 GiB by
+# limits, and a helper pod still fits beside them.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: hte-lab-quota
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+spec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: 2Gi
+    limits.cpu: "3"
+    limits.memory: 4Gi
+    pods: "8"
+    persistentvolumeclaims: "4"
+---
+# With a quota on CPU and memory, a pod that states no requests and limits is
+# refused. LimitRange fills in defaults for such containers and refuses one
+# that asks for more than a single container may have.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: hte-lab-limits
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        cpu: 200m
+        memory: 128Mi
+      max:
+        cpu: "1"
+        memory: 1Gi

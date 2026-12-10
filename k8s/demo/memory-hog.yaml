@@ -1,0 +1,38 @@
+# Demonstration, not part of the service: a container that keeps allocating
+# memory above its 64 MiB limit. A CPU limit only slows a process down; a
+# memory limit kills it, and the kubelet restarts it again and again.
+#   kubectl -n stage apply -f k8s/demo/memory-hog.yaml
+#   kubectl -n stage delete -f k8s/demo/memory-hog.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: memory-hog
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+spec:
+  restartPolicy: Always
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+  containers:
+    - name: hog
+      image: hte-lab-serve:0.12.0
+      imagePullPolicy: IfNotPresent
+      # Keeps every 8 MiB block referenced, so nothing can be freed.
+      command:
+        - python
+        - -c
+        - |
+          import time
+          blocks = []
+          while True:
+              blocks.append(bytearray(8 * 1024 * 1024))
+              print(f"holding {8 * len(blocks)} MiB", flush=True)
+              time.sleep(0.5)
+      resources:
+        requests:
+          cpu: 50m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi

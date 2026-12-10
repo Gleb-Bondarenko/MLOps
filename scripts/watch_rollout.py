@@ -6,9 +6,11 @@ succeeded and which model versions answered.
 Each request asks /health (which model) and /predict (a real prediction), so
 a replica that serves health checks but fails predictions is caught too. A
 rollout without downtime shows zero failures while the model hashes change.
+A service that requires a key gets it from --api-key or HTE_LAB_API_KEY.
 """
 
 import argparse
+import os
 import time
 from collections import Counter
 
@@ -27,11 +29,15 @@ def main() -> None:
     parser.add_argument("--url", default="http://127.0.0.1:30080")
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--rate", type=int, default=10, help="requests per second")
+    parser.add_argument("--api-key", default=os.environ.get("HTE_LAB_API_KEY", ""))
     args = parser.parse_args()
+    headers = {"X-API-Key": args.api_key} if args.api_key else {}
 
     totals: Counter[str] = Counter()
     # trust_env=False: ignore proxies from the environment; this is localhost.
-    with httpx.Client(base_url=args.url, timeout=2.0, trust_env=False) as client:
+    with httpx.Client(
+        base_url=args.url, headers=headers, timeout=2.0, trust_env=False
+    ) as client:
         interval = 1.0 / args.rate
         next_at = time.monotonic()
         for second in range(1, args.seconds + 1):

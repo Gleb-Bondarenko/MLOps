@@ -19,8 +19,9 @@ plate at a time; every new plate becomes a new version of the data, the
 pipeline retrains the yield model and records every evaluation in MLflow, and
 a chosen version is promoted in the model registry. A prediction service in a
 container answers yields for reactions given by reagent names; in Kubernetes
-it runs as three replicas and takes new model versions without downtime. A
-planner will use it to choose the next reactions. Dashed parts are planned for later
+it runs as three replicas behind an API key, reads the model from a
+persistent volume and takes new model versions without downtime. A planner
+will use it to choose the next reactions. Dashed parts are planned for later
 homework.
 
 ```mermaid
@@ -144,7 +145,8 @@ MLOps/
 │       └── reagents.csv    # 45 reagents of the original screen
 ├── compose.yaml            # the whole lab: MLflow server, training job, service
 ├── docker/                 # Dockerfiles: training job and prediction service
-├── k8s/                    # Kubernetes: kind cluster, Deployment, Services, rollout patch
+├── k8s/                    # Kubernetes: cluster, Deployment, Services, rollout patch,
+│                           #   settings per environment, model volume, quota, demos
 ├── data/
 │   ├── plates.dvc          # pointer to the raw plate files stored with DVC
 │   └── prepared/           # train/test split (DVC) and data summary (Git)
@@ -169,7 +171,7 @@ MLOps/
 | 8 | Docker | Done | [reports/hw8.md](reports/hw8.md) |
 | 9 | Docker Compose | Done | [reports/hw9.md](reports/hw9.md) |
 | 10 | Kubernetes | Done | [reports/hw10.md](reports/hw10.md) |
-| 11 | ConfigMaps, Secrets and storage | Planned | — |
+| 11 | ConfigMaps, Secrets and storage | Done | [reports/hw11.md](reports/hw11.md) |
 | 12 | Continuous integration | Planned | — |
 
 ## Quick start
@@ -307,8 +309,8 @@ service (FastAPI and ONNX Runtime, about 0.5 GB, no PyTorch). Build them from
 the repository root:
 
 ```bash
-docker build -f docker/train.Dockerfile -t hte-lab-train:0.11.0 .
-docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.11.0 .
+docker build -f docker/train.Dockerfile -t hte-lab-train:0.12.0 .
+docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.12.0 .
 ```
 
 The training job reads `params.yaml` and `data/plates` from a mounted folder
@@ -316,7 +318,7 @@ and writes the prepared data, the model and its ONNX graph back there:
 
 ```bash
 mkdir -p train-run/data && cp params.yaml train-run/ && cp -r data/plates train-run/data/
-docker run --rm -v "$PWD/train-run:/work" hte-lab-train:0.11.0
+docker run --rm -v "$PWD/train-run:/work" hte-lab-train:0.12.0
 ```
 
 The service reads the ONNX graph from a read-only volume, so one image
@@ -324,7 +326,7 @@ serves any model version; without a graph it answers 503 and explains what
 to mount. Interactive API docs are at <http://127.0.0.1:8000/docs>:
 
 ```bash
-docker run -d --name hte-serve -p 8000:8000 -v "$PWD/models:/models:ro" hte-lab-serve:0.11.0
+docker run -d --name hte-serve -p 8000:8000 -v "$PWD/models:/models:ro" hte-lab-serve:0.12.0
 curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
   -d '{"reactions": [{"aryl_halide": "1-iodo-4-methoxybenzene", "ligand": "AdBrettPhos",
        "base": "MTBD", "additive": "5-phenylisoxazole"}]}'
@@ -335,7 +337,7 @@ curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
 | `GET /health` | readiness: 200 with the model and its SHA-256, or 503 when no graph is mounted |
 | `GET /live` | liveness: 200 whenever the process answers, model or not |
 | `GET /reagents` | the accepted reagent names by role |
-| `POST /predict` | yields in percent; 422 for an unknown reagent or a malformed request |
+| `POST /predict` | yields in percent; 422 for an unknown reagent or a malformed request; 401 without the key when `HTE_LAB_API_KEY` is set; 413 above `HTE_LAB_MAX_REACTIONS` |
 
 ## The lab with Docker Compose
 
@@ -374,48 +376,58 @@ The service runs in a local [kind](https://kind.sigs.k8s.io/) cluster: one
 control plane and three workers, Kubernetes 1.36 pinned by the node image's
 digest, and two namespaces, `stage` and `production`. A Deployment keeps
 three replicas, replaces any that fail and rolls out changes one replica at a
-time without stopping a working one. The model is a ConfigMap mounted at
-`/models`; a new model version is a new ConfigMap and a rollout.
+time without stopping a working one. What belongs to an environment is kept
+out of the image:
+
+| What | Where |
+|---|---|
+| model path, batch limit | ConfigMap `hte-lab-config`, one file per environment in `k8s/config/` |
+| API key | Secret `hte-lab-api`, created with `kubectl`, never stored in Git |
+| model versions | claim `hte-lab-models`, folders `v1/`, `v2/`; `subPath` picks one |
+| CPU, memory, pods | ResourceQuota and LimitRange per namespace, `k8s/quota.yaml` |
 
 ```mermaid
 flowchart LR
-    client["Client<br/>127.0.0.1:30080"] --> svc["Service hte-lab-serve<br/>NodePort 30080"]
-    svc --> p1["Pod 1"]
-    svc --> p2["Pod 2"]
-    svc --> p3["Pod 3"]
-    deploy["Deployment<br/>3 replicas, rolling update"] --> rs["ReplicaSet<br/>one per pod template"]
-    rs --> p1
-    rs --> p2
-    rs --> p3
-    cm[("ConfigMap<br/>hte-lab-model-v1")] -. "/models, read-only" .-> p1
-    cm -.-> p2
-    cm -.-> p3
+    client["Client<br/>127.0.0.1:30080<br/>X-API-Key"] --> svc["Service hte-lab-serve<br/>NodePort 30080"]
+    svc --> pods["3 pods<br/>Deployment"]
+    cm[("ConfigMap<br/>settings")] -. "envFrom" .-> pods
+    secret[("Secret<br/>API key")] -. "secretKeyRef" .-> pods
+    pvc[("PersistentVolumeClaim<br/>v1/ · v2/")] -. "/models, read-only" .-> pods
 ```
 
 ```bash
-docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.11.0 --build-arg GIT_COMMIT=$(git rev-parse HEAD) .
+docker build -f docker/serve.Dockerfile -t hte-lab-serve:0.12.0 --build-arg GIT_COMMIT=$(git rev-parse HEAD) .
 kind create cluster --config k8s/kind-config.yaml
-kind load docker-image hte-lab-serve:0.11.0 --name hte-lab
+kind load docker-image hte-lab-serve:0.12.0 --name hte-lab
 kubectl apply -f k8s/namespaces.yaml
-kubectl -n stage create configmap hte-lab-model-v1 --from-file=mlp.onnx=models/mlp.onnx
+kubectl -n stage apply -f k8s/config/stage.yaml -f k8s/quota.yaml
+export HTE_LAB_API_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(24))")
+kubectl -n stage create secret generic hte-lab-api --from-literal=api-key=$HTE_LAB_API_KEY
+kubectl -n stage apply -f k8s/storage/models-pvc.yaml -f k8s/storage/models-loader.yaml
+kubectl -n stage wait --for=condition=Ready pod/hte-lab-models-loader
+kubectl -n stage exec hte-lab-models-loader -- mkdir -p /models/v1 /models/v2
+kubectl cp models/mlp.onnx stage/hte-lab-models-loader:/models/v1/mlp.onnx
+kubectl -n stage delete pod hte-lab-models-loader
 kubectl -n stage apply -f k8s/deployment.yaml -f k8s/service.yaml
 kubectl -n stage rollout status deployment/hte-lab-serve
 curl http://127.0.0.1:30080/health
 ```
 
 `/health` (readiness) keeps a replica out of the Service until it has a
-model; `/live` (liveness) restarts only a process that stopped answering.
-To roll out another model, create its ConfigMap and apply the patch, while
-`scripts/watch_rollout.py` shows which model answers and whether any request
-fails:
+model and valid settings; `/live` (liveness) restarts only a process that
+stopped answering. To roll out another model, copy it into its own folder
+of the volume and apply the patch that changes `subPath`, while
+`scripts/watch_rollout.py` (which reads the key from `HTE_LAB_API_KEY`)
+shows which model answers and whether any request fails:
 
 ```bash
-kubectl -n stage create configmap hte-lab-model-v2 --from-file=mlp.onnx=train-run/models/mlp.onnx
 uv run python scripts/watch_rollout.py --seconds 60   # in another terminal
 kubectl -n stage patch deployment hte-lab-serve --patch-file k8s/rollout/model-v2.yaml
 kubectl -n stage rollout history deployment/hte-lab-serve
 kubectl -n stage rollout undo deployment/hte-lab-serve   # back to the previous revision
 ```
 
-Production uses the same Deployment with `k8s/service-production.yaml` on
-port 30081. `kind delete cluster --name hte-lab` removes the cluster.
+The volume of kind's default class is a folder on one node, so all replicas
+run on that node. `k8s/demo/` holds two demonstrations: a container killed
+for exceeding its memory limit, and data in a volume outliving its pod.
+`kind delete cluster --name hte-lab` removes the cluster.

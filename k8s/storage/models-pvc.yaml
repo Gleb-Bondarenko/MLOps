@@ -1,0 +1,16 @@
+# Storage for the model versions, one folder each: /v1/mlp.onnx, /v2/mlp.onnx.
+# A claim asks for space; the cluster's default StorageClass ("standard",
+# kind's local-path provisioner) creates the volume for it when the first pod
+# uses the claim. ReadWriteOnce means one node at a time: every pod that
+# mounts the claim runs on the node where the volume was created.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hte-lab-models
+  labels:
+    app.kubernetes.io/part-of: hte-lab
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Mi
