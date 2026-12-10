@@ -122,7 +122,7 @@ reactions and moves in steps of about 0.012.
   existing runs were corrected with `MlflowClient().set_tag`.
 - **Unformatted committed files.** Some test files and `config.py` had been
   committed without `ruff format`; a `style:` commit fixed them first. CI in
-  HW12 will reject such changes automatically.
+  Extra CI task will reject such changes automatically.
 - **A deprecation warning from MLflow.** MLflow's SQLite store uses a
   SQLAlchemy feature deprecated in version 2.1. It comes from the library, not
   the project, and does not affect the results.

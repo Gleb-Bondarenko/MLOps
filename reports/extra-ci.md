@@ -1,4 +1,7 @@
-# HW12 — Continuous integration
+# Extra — Continuous integration
+
+An addition after HW11 that automates
+the checks run by hand before every merge.
 
 ## Task
 
@@ -128,9 +131,30 @@ remote: error: GH013: Repository rule violations found for refs/heads/develop.
 remote: - Changes must be made through a pull request.
 ```
 
+Merging with administrator rights was refused as well: `gh pr merge --admin`
+answered `Repository rule violations found: Required status check "Types and
+tests" is in progress`. Nobody is on the ruleset's bypass list, so the owner
+has no way around the checks either; a rule that can be skipped "just this
+once" protects nothing.
+
+
 This changes the Gitflow of this project in one place: a release now goes
 back into `develop` through a pull request instead of a local merge and a
 push.
+
+## Dependabot's first pull request
+
+As soon as its configuration reached `develop`, Dependabot opened a pull
+request moving `actions/checkout` from v5 to v7. Three checks passed; the DVC
+job failed, because `dvc pull` found no key. GitHub runs workflows for
+Dependabot's pull requests with a read-only token and without the
+repository's Actions secrets: such a pull request brings in code the project
+did not write, and that code must not reach the keys. Dependabot has a
+store of secrets of its own; the same read-only B2 key was added there
+(`gh secret set --app dependabot`), the failed job was run again, and with
+four checks passed the update was merged. It is the cycle the configuration
+is for: an update arrives as an ordinary pull request, and CI decides
+whether it is safe.
 
 ## Problems met
 
