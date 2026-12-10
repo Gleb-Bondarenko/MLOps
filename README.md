@@ -1,5 +1,7 @@
 # Virtual HTE Lab — MLOps Course Project
 
+[![CI](https://github.com/Gleb-Bondarenko/MLOps/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Gleb-Bondarenko/MLOps/actions/workflows/ci.yml)
+
 **Student:** Gleb Bondarenko
 
 A virtual self-driving lab for palladium-catalysed Buchwald–Hartwig C–N
@@ -121,6 +123,7 @@ MLOps/
 ├── uv.lock                 # pinned dependency versions
 ├── .python-version         # Python version used by uv
 ├── .dvc/config             # DVC settings: Backblaze B2 remote
+├── .github/                # CI workflow, Dependabot, branch ruleset
 ├── dvc.yaml                # pipeline: prepare -> train / train_mlp -> export -> evaluate
 ├── dvc.lock                # hashes of the last pipeline run
 ├── params.yaml             # pipeline parameters
@@ -172,7 +175,7 @@ MLOps/
 | 9 | Docker Compose | Done | [reports/hw9.md](reports/hw9.md) |
 | 10 | Kubernetes | Done | [reports/hw10.md](reports/hw10.md) |
 | 11 | ConfigMaps, Secrets and storage | Done | [reports/hw11.md](reports/hw11.md) |
-| 12 | Continuous integration | Planned | — |
+| 12 | Continuous integration | Done | [reports/hw12.md](reports/hw12.md) |
 
 ## Quick start
 
@@ -431,3 +434,36 @@ The volume of kind's default class is a folder on one node, so all replicas
 run on that node. `k8s/demo/` holds two demonstrations: a container killed
 for exceeding its memory limit, and data in a volume outliving its pod.
 `kind delete cluster --name hte-lab` removes the cluster.
+
+## Continuous integration
+
+Every pull request and every push to `main` or `develop` runs
+`.github/workflows/ci.yml` on GitHub Actions. Four jobs run in parallel:
+
+| Job | Checks |
+|---|---|
+| Lint and lock file | `uv lock --check`, `ruff format --check`, `ruff check` |
+| Types and tests | `ty check`, `pytest` with the coverage threshold |
+| DVC pipeline is up to date | `dvc pull` with a read-only B2 key, then every stage against `dvc.lock` |
+| Service image | build `docker/serve.Dockerfile`, check uid 1000, no PyTorch, `/live` and `/health` |
+
+The DVC job needs two repository secrets, a B2 application key limited to
+reading the project's bucket:
+
+```bash
+gh secret set B2_KEY_ID
+gh secret set B2_APPLICATION_KEY
+```
+
+A ruleset, kept in `.github/rulesets/main-and-develop.json`, protects `main`
+and `develop`: changes arrive only through pull requests whose four checks
+pass, and the branches cannot be deleted or force-pushed.
+
+```bash
+gh api -X POST repos/Gleb-Bondarenko/MLOps/rulesets --input .github/rulesets/main-and-develop.json
+gh pr checks --watch        # follow the checks of the current branch's pull request
+gh run view --log-failed    # the log of the steps that failed
+```
+
+Dependabot opens a pull request into `develop` when an action used in the
+workflow has a new release.
