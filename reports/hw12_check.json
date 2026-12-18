@@ -1,0 +1,83 @@
+{
+  "checked_at": "2026-12-18T20:27:00+00:00",
+  "namespace": "hte-lab-check-f1add5",
+  "seconds": 185,
+  "passed": true,
+  "checks": [
+    {
+      "name": "rollout",
+      "passed": true,
+      "detail": "three replicas ready"
+    },
+    {
+      "name": "settings from ConfigMap and Secret",
+      "passed": true,
+      "detail": "max_reactions=1536, api_key_required=True"
+    },
+    {
+      "name": "model from the claim",
+      "passed": true,
+      "detail": "served 2559595face6, file 2559595face6"
+    },
+    {
+      "name": "API key",
+      "passed": true,
+      "detail": "none/wrong/right -> (401, 401, 200)"
+    },
+    {
+      "name": "batch limit",
+      "passed": true,
+      "detail": "1537 reactions -> 413"
+    },
+    {
+      "name": "ConfigMap read at start",
+      "passed": true,
+      "detail": "before restart: 1536"
+    },
+    {
+      "name": "restart",
+      "passed": true,
+      "detail": "rolled out with the new setting"
+    },
+    {
+      "name": "ConfigMap after restart",
+      "passed": true,
+      "detail": "max_reactions=2, 3 reactions -> 413"
+    },
+    {
+      "name": "broken setting stalls the rollout",
+      "passed": true,
+      "detail": "rollout finished: False, ready replicas: 3"
+    },
+    {
+      "name": "rollout undo",
+      "passed": true,
+      "detail": "back to the last working revision"
+    },
+    {
+      "name": "pods recreated",
+      "passed": true,
+      "detail": "the ReplicaSet replaced all three"
+    },
+    {
+      "name": "volume outlives the pods",
+      "passed": true,
+      "detail": "Bound, same volume: True, model 2559595face6"
+    },
+    {
+      "name": "key not exposed",
+      "passed": true,
+      "detail": "absent from /health and from the Deployment"
+    },
+    {
+      "name": "LimitRange defaults",
+      "passed": true,
+      "detail": "{\"limits\": {\"cpu\": \"200m\", \"memory\": \"128Mi\"}, \"requests\": {\"cpu\": \"50m\", \"memory\": \"64Mi\"}}"
+    },
+    {
+      "name": "quota caps the scale-up",
+      "passed": true,
+      "detail": "20 requested, 6 created; refusal: True"
+    }
+  ]
+}
