@@ -155,7 +155,7 @@ MLOps/
 │   └── prepared/           # train/test split (DVC) and data summary (Git)
 ├── models/                 # trained models and the ONNX graph (DVC)
 ├── metrics/                # model metrics, training curve, ONNX parity (Git)
-├── scripts/                # data download; watching the service during a rollout
+├── scripts/                # data download, rollout watcher, Kubernetes configuration check
 ├── tests/                  # unit, integration and e2e tests
 └── reports/                # one report per homework
 ```
@@ -175,7 +175,11 @@ MLOps/
 | 9 | Docker Compose | Done | [reports/hw9.md](reports/hw9.md) |
 | 10 | Kubernetes | Done | [reports/hw10.md](reports/hw10.md) |
 | 11 | ConfigMaps, Secrets and storage | Done | [reports/hw11.md](reports/hw11.md) |
-| Extra | Continuous integration (beyond the course assignments) | Done | [reports/extra-ci.md](reports/extra-ci.md) |
+| 12 | Kubernetes configuration check | Done | [reports/hw12.md](reports/hw12.md) |
+| 13 | Continuous integration | Done | [reports/hw13.md](reports/hw13.md) |
+| 14 | Helm | Planned | — |
+| 15 | Airflow | Planned | — |
+
 
 ## Quick start
 
@@ -434,6 +438,16 @@ The volume of kind's default class is a folder on one node, so all replicas
 run on that node. `k8s/demo/` holds two demonstrations: a container killed
 for exceeding its memory limit, and data in a volume outliving its pod.
 `kind delete cluster --name hte-lab` removes the cluster.
+
+`scripts/check_k8s.py` checks the whole configuration automatically: it
+deploys the service into a temporary namespace, checks the settings, the
+key, the batch limit, a broken setting, the volume, the LimitRange and the
+quota, writes the results to `reports/hw12_check.json` and deletes the
+namespace.
+
+```bash
+uv run python scripts/check_k8s.py
+```
 
 ## Continuous integration
 
