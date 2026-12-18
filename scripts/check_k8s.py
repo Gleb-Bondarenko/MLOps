@@ -33,7 +33,7 @@ import secrets
 import subprocess
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -128,7 +128,7 @@ def set_limit(ns: str, value: str) -> None:
 
 
 @contextmanager
-def forwarded(ns: str) -> Iterator[httpx.Client]:
+def forwarded(ns: str) -> Generator[httpx.Client]:
     """An HTTP client for one pod of the Deployment, via kubectl port-forward.
 
     The namespace gets no NodePort Service: node ports are shared by the whole
