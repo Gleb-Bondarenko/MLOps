@@ -148,6 +148,7 @@ MLOps/
 │       └── reagents.csv    # 45 reagents of the original screen
 ├── compose.yaml            # the whole lab: MLflow server, training job, service
 ├── docker/                 # Dockerfiles: training job and prediction service
+├── charts/hte-lab/         # Helm chart: one set of templates, values per environment
 ├── k8s/                    # Kubernetes: cluster, Deployment, Services, rollout patch,
 │                           #   settings per environment, model volume, quota, demos
 ├── data/
@@ -177,7 +178,7 @@ MLOps/
 | 11 | ConfigMaps, Secrets and storage | Done | [reports/hw11.md](reports/hw11.md) |
 | 12 | Kubernetes configuration check | Done | [reports/hw12.md](reports/hw12.md) |
 | 13 | Continuous integration | Done | [reports/hw13.md](reports/hw13.md) |
-| 14 | Helm | Planned | — |
+| 14 | Helm | Done | [reports/hw14.md](reports/hw14.md) |
 | 15 | Airflow | Planned | — |
 
 
@@ -449,10 +450,34 @@ namespace.
 uv run python scripts/check_k8s.py
 ```
 
+## Helm
+
+Stage and production are deployed from one chart, `charts/hte-lab/`; the
+differences between them are in `values-stage.yaml` and
+`values-production.yaml`. The plain manifests in `k8s/` stay for the
+configuration check of HW12 and are kept equal to the chart by
+`tests/test_helm.py`.
+
+The chart does not create the API key or the model volume, so that
+`helm uninstall` can never delete them. Before the first install into an
+environment, create the Secret `hte-lab-api` (key `api-key`) and the claim
+`hte-lab-models` with the model in folder `v1` (see the Kubernetes section).
+
+```bash
+helm upgrade --install hte-lab charts/hte-lab -n stage -f charts/hte-lab/values-stage.yaml
+helm test hte-lab -n stage --logs
+helm upgrade hte-lab charts/hte-lab -n stage -f charts/hte-lab/values-stage.yaml --set model.version=v2
+helm history hte-lab -n stage
+helm rollback hte-lab 1 -n stage
+```
+
+A change of settings restarts the pods by itself, and values that break
+`values.schema.json` are refused before anything reaches the cluster.
+
 ## Continuous integration
 
 Every pull request and every push to `main` or `develop` runs
-`.github/workflows/ci.yml` on GitHub Actions. Four jobs run in parallel:
+`.github/workflows/ci.yml` on GitHub Actions. Five jobs run in parallel:
 
 | Job | Checks |
 |---|---|
@@ -460,6 +485,7 @@ Every pull request and every push to `main` or `develop` runs
 | Types and tests | `ty check`, `pytest` with the coverage threshold |
 | DVC pipeline is up to date | `dvc pull` with a read-only B2 key, then every stage against `dvc.lock` |
 | Service image | build `docker/serve.Dockerfile`, check uid 1000, no PyTorch, `/live` and `/health` |
+| Helm chart | `helm lint --strict` with each environment's values, `tests/test_helm.py` against the manifests in `k8s/` |
 
 The DVC job needs two repository secrets, a B2 application key limited to
 reading the project's bucket:
@@ -470,7 +496,7 @@ gh secret set B2_APPLICATION_KEY
 ```
 
 A ruleset, kept in `.github/rulesets/main-and-develop.json`, protects `main`
-and `develop`: changes arrive only through pull requests whose four checks
+and `develop`: changes arrive only through pull requests whose five checks
 pass, and the branches cannot be deleted or force-pushed.
 
 ```bash
