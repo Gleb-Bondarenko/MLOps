@@ -1,0 +1,10 @@
+# The prediction service as one Helm chart: the same templates for every
+# environment, the differences in a values file per environment.
+apiVersion: v2
+name: hte-lab
+description: Reaction yield prediction service of the virtual HTE lab
+type: application
+# The chart's own version, raised when the templates change.
+version: 0.1.0
+# The service image deployed by default: hte-lab-serve:<appVersion>.
+appVersion: "0.12.0"

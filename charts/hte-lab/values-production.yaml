@@ -1,0 +1,8 @@
+# Production: a smaller batch limit keeps one client from holding a replica.
+#   helm upgrade --install hte-lab charts/hte-lab -n production -f charts/hte-lab/values-production.yaml
+service:
+  nodePort: 30081
+config:
+  maxReactions: 96
+model:
+  version: v1

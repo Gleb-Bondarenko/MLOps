@@ -1,0 +1,91 @@
+# The prediction service, the same Deployment as k8s/deployment.yaml with the
+# values that differ between environments taken from the values files.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hte-lab.serve" . }}
+  labels:
+    {{- include "hte-lab.selector" . | nindent 4 }}
+    {{- include "hte-lab.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      {{- include "hte-lab.selector" . | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- include "hte-lab.selector" . | nindent 8 }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        # Pods read the ConfigMap only when they start. Its hash in the pod
+        # template makes every settings change a change of the template, so
+        # helm upgrade rolls the pods out by itself, without a manual
+        # "kubectl rollout restart".
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        hte-lab/model: {{ .Values.model.version }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: serve
+          image: "{{ .Values.image.repository }}:{{ include "hte-lab.tag" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+          env:
+            - name: HTE_LAB_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.apiKeySecret }}
+                  key: api-key
+          volumeMounts:
+            - name: model
+              mountPath: /models
+              subPath: {{ .Values.model.version }}
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /live
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: model
+          persistentVolumeClaim:
+            claimName: {{ .Values.model.claim }}
+            readOnly: true

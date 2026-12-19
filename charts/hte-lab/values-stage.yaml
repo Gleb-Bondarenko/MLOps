@@ -1,0 +1,8 @@
+# Stage: large batches, for tests of a whole plate at once.
+#   helm upgrade --install hte-lab charts/hte-lab -n stage -f charts/hte-lab/values-stage.yaml
+service:
+  nodePort: 30080
+config:
+  maxReactions: 1536
+model:
+  version: v1
