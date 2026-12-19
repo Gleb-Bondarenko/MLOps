@@ -1,0 +1,45 @@
+# helm test: a pod that asks the Service for /health and fails unless the
+# release serves a model with the limit from the values. It runs the service
+# image, already on the nodes, so nothing is pulled from the internet. The
+# finished pod stays until the next run, so --logs can still read it.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-test-health
+  labels:
+    {{- include "hte-lab.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+  containers:
+    - name: health
+      image: "{{ .Values.image.repository }}:{{ include "hte-lab.tag" . }}"
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command:
+        - python
+        - -c
+        - |
+          import json, urllib.request
+          url = "http://{{ include "hte-lab.serve" . }}/health"
+          health = json.load(urllib.request.urlopen(url, timeout=10))
+          print(health)
+          assert health["status"] == "ok", health
+          assert health["max_reactions"] == {{ .Values.config.maxReactions }}, health
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]

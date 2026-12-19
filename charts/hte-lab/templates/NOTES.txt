@@ -1,0 +1,6 @@
+{{ .Release.Name }} {{ .Release.Revision }} in namespace {{ .Release.Namespace }}:
+model {{ .Values.model.version }}, batch limit {{ .Values.config.maxReactions }}, {{ .Values.replicas }} replicas.
+
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "hte-lab.serve" . }}
+  curl http://localhost:{{ .Values.service.nodePort }}/health
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}

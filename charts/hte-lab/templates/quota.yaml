@@ -1,0 +1,28 @@
+{{- if .Values.quota.enabled }}
+# Limits on the whole namespace, as k8s/quota.yaml.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ .Release.Name }}-quota
+  labels:
+    {{- include "hte-lab.labels" . | nindent 4 }}
+spec:
+  hard:
+    {{- toYaml .Values.quota.hard | nindent 4 }}
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: {{ .Release.Name }}-limits
+  labels:
+    {{- include "hte-lab.labels" . | nindent 4 }}
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        {{- toYaml .Values.quota.containerDefaults.request | nindent 8 }}
+      default:
+        {{- toYaml .Values.quota.containerDefaults.limit | nindent 8 }}
+      max:
+        {{- toYaml .Values.quota.containerMax | nindent 8 }}
+{{- end }}
