@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "hte-lab values",
+  "type": "object",
+  "required": ["replicas", "image", "service", "config", "model", "apiKeySecret"],
+  "properties": {
+    "replicas": {"type": "integer", "minimum": 1},
+    "image": {
+      "type": "object",
+      "required": ["repository", "pullPolicy"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string"},
+        "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": ["nodePort"],
+      "properties": {
+        "nodePort": {"type": "integer", "minimum": 30000, "maximum": 32767}
+      }
+    },
+    "config": {
+      "type": "object",
+      "required": ["maxReactions"],
+      "properties": {
+        "maxReactions": {"type": "integer", "minimum": 1, "maximum": 10000}
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": ["version", "claim"],
+      "properties": {
+        "version": {"type": "string", "pattern": "^v[0-9]+$"},
+        "claim": {"type": "string", "minLength": 1}
+      }
+    },
+    "apiKeySecret": {"type": "string", "minLength": 1}
+  }
+}

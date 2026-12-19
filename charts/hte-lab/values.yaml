@@ -1,0 +1,59 @@
+# Defaults for every environment; values-stage.yaml and
+# values-production.yaml override what differs. Checked against
+# values.schema.json before anything reaches the cluster.
+
+replicas: 3
+
+image:
+  repository: hte-lab-serve
+  # Empty: the chart's appVersion.
+  tag: ""
+  # Loaded into the kind nodes with kind load, not pulled from a registry.
+  pullPolicy: IfNotPresent
+
+service:
+  # A node port belongs to the whole cluster: each environment needs its own.
+  nodePort: 30080
+
+config:
+  # The largest batch one request may carry (HTE_LAB_MAX_REACTIONS).
+  maxReactions: 1536
+
+model:
+  # The folder of the model volume mounted as /models: v1, v2, ...
+  version: v1
+  # The claim holding the model versions. It is not part of the chart, so
+  # helm uninstall can never delete the models.
+  claim: hte-lab-models
+
+# The Secret with the API key (key "api-key"), created with kubectl and
+# never stored in Git or in the chart.
+apiKeySecret: hte-lab-api
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+quota:
+  enabled: true
+  hard:
+    requests.cpu: "1"
+    requests.memory: 2Gi
+    limits.cpu: "3"
+    limits.memory: 4Gi
+    pods: "8"
+    persistentvolumeclaims: "4"
+  containerDefaults:
+    request:
+      cpu: 50m
+      memory: 64Mi
+    limit:
+      cpu: 200m
+      memory: 128Mi
+  containerMax:
+    cpu: "1"
+    memory: 1Gi

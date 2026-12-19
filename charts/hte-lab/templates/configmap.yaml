@@ -1,0 +1,10 @@
+# Settings of the environment, read by the pods as environment variables.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels:
+    {{- include "hte-lab.labels" . | nindent 4 }}
+data:
+  HTE_LAB_MODEL_PATH: /models/mlp.onnx
+  HTE_LAB_MAX_REACTIONS: {{ .Values.config.maxReactions | quote }}
