@@ -21,7 +21,8 @@ permissions:
 env:
   # The Helm version installed locally (helm version).
   HELM_VERSION: "v4.3.3"
-
+  # The Airflow image of airflow/compose.yaml; the DAG job checks the DAG with it.
+  AIRFLOW_VERSION: "3.4.1"
   # The same uv minor version as the Docker images (ghcr.io/astral-sh/uv:0.13).
   UV_VERSION: "0.13.x"
 
@@ -146,3 +147,25 @@ jobs:
         env:
           HTE_LAB_REQUIRE_HELM: "1"
         run: uv run --no-sync pytest tests/test_helm.py --no-cov
+  dag:
+    name: Airflow DAG
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Install Airflow with its constraints, apart from the project
+        # Airflow runs in its own image and is not in uv.lock. Its constraints
+        # file pins every dependency to the versions Airflow was tested with.
+        run: |
+          curl -sSfL -o constraints.txt "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-3.12.txt"
+          uv venv --python 3.12 .airflow
+          uv pip install --python .airflow "apache-airflow==${AIRFLOW_VERSION}" apache-airflow-providers-standard pandas pytest -c constraints.txt
+      - name: The DAG loads and has the intended shape
+        env:
+          HTE_LAB_REQUIRE_AIRFLOW: "1"
+          PYTHONPATH: src
+          AIRFLOW_HOME: ${{ runner.temp }}/airflow
+        run: .airflow/bin/pytest tests/test_dag.py -o addopts="" -p no:cacheprovider

@@ -1,0 +1,59 @@
+# Airflow for the lab's plate intake, on one machine:
+#   docker compose -f airflow/compose.yaml up -d
+# The interface is at http://localhost:8080, the lab folder is airflow/lab/.
+#
+# Two containers instead of the seven of Airflow's reference compose file:
+# PostgreSQL for Airflow's metadata, and Airflow itself in standalone mode,
+# where one container runs the scheduler, the DAG processor, the API server
+# and the triggerer, and the LocalExecutor runs tasks as its subprocesses.
+# Enough for one DAG on a laptop; not a production setup.
+name: hte-lab-airflow
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: airflow
+      # A local database that is not published outside Docker's network.
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  airflow:
+    image: apache/airflow:3.4.1
+    command: standalone
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      # Look for new or changed DAG files every 30 s instead of every 5 min.
+      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"
+      # No login: the port is bound to 127.0.0.1, so only this computer
+      # reaches the interface.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+      # The connection FileSensor uses: a file system rooted at "/".
+      AIRFLOW_CONN_FS_DEFAULT: '{"conn_type": "fs", "extra": {"path": "/"}}'
+      # The project's code, mounted read-only, imported by the DAG. The
+      # intake needs only the standard library, so nothing is installed.
+      PYTHONPATH: /opt/airflow/project/src
+      HTE_LAB_LAB_DIR: /opt/airflow/lab
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - ../src:/opt/airflow/project/src:ro
+      - ./lab:/opt/airflow/lab
+      - airflow-logs:/opt/airflow/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  airflow-logs:
