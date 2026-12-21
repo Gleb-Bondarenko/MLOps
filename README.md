@@ -148,6 +148,7 @@ MLOps/
 │       └── reagents.csv    # 45 reagents of the original screen
 ├── compose.yaml            # the whole lab: MLflow server, training job, service
 ├── docker/                 # Dockerfiles: training job and prediction service
+├── airflow/                # Airflow: the plate intake DAG and its compose file
 ├── charts/hte-lab/         # Helm chart: one set of templates, values per environment
 ├── k8s/                    # Kubernetes: cluster, Deployment, Services, rollout patch,
 │                           #   settings per environment, model volume, quota, demos
@@ -156,7 +157,7 @@ MLOps/
 │   └── prepared/           # train/test split (DVC) and data summary (Git)
 ├── models/                 # trained models and the ONNX graph (DVC)
 ├── metrics/                # model metrics, training curve, ONNX parity (Git)
-├── scripts/                # data download, rollout watcher, Kubernetes configuration check
+├── scripts/                # data download, rollout watcher, Kubernetes check, plate drop
 ├── tests/                  # unit, integration and e2e tests
 └── reports/                # one report per homework
 ```
@@ -179,7 +180,7 @@ MLOps/
 | 12 | Kubernetes configuration check | Done | [reports/hw12.md](reports/hw12.md) |
 | 13 | Continuous integration | Done | [reports/hw13.md](reports/hw13.md) |
 | 14 | Helm | Done | [reports/hw14.md](reports/hw14.md) |
-| 15 | Airflow | Planned | — |
+| 15 | Airflow | Done | [reports/hw15.md](reports/hw15.md) |
 
 
 ## Quick start
@@ -474,10 +475,28 @@ helm rollback hte-lab 1 -n stage
 A change of settings restarts the pods by itself, and values that break
 `values.schema.json` are refused before anything reaches the cluster.
 
+## Airflow
+
+The DAG `plate_intake` (`airflow/dags/plate_intake.py`) takes new plates
+from the lab into a table of measured reactions. Every ten minutes a
+FileSensor waits for `plate*.csv` in `airflow/lab/incoming/`; the run then
+claims the files, checks every well against the reagent catalog, adds the
+accepted reactions to `airflow/lab/reactions.csv` and archives the files with
+a report in `airflow/lab/reports/`. The steps themselves are in
+`src/hte_lab/intake.py` and can run twice without duplicating anything.
+
+```bash
+docker compose -f airflow/compose.yaml up -d     # http://localhost:8080
+docker compose -f airflow/compose.yaml exec airflow airflow dags unpause plate_intake
+uv run python scripts/drop_plate.py 1            # the robot drops plate 1
+uv run python scripts/drop_plate.py 2 --spoil    # plate 2 with three bad wells
+docker compose -f airflow/compose.yaml down
+```
+
 ## Continuous integration
 
 Every pull request and every push to `main` or `develop` runs
-`.github/workflows/ci.yml` on GitHub Actions. Five jobs run in parallel:
+`.github/workflows/ci.yml` on GitHub Actions. Six jobs run in parallel:
 
 | Job | Checks |
 |---|---|
@@ -486,6 +505,7 @@ Every pull request and every push to `main` or `develop` runs
 | DVC pipeline is up to date | `dvc pull` with a read-only B2 key, then every stage against `dvc.lock` |
 | Service image | build `docker/serve.Dockerfile`, check uid 1000, no PyTorch, `/live` and `/health` |
 | Helm chart | `helm lint --strict` with each environment's values, `tests/test_helm.py` against the manifests in `k8s/` |
+| Airflow DAG | installs Airflow with its constraints apart from the project; `tests/test_dag.py` loads the DAG |
 
 The DVC job needs two repository secrets, a B2 application key limited to
 reading the project's bucket:
@@ -496,7 +516,7 @@ gh secret set B2_APPLICATION_KEY
 ```
 
 A ruleset, kept in `.github/rulesets/main-and-develop.json`, protects `main`
-and `develop`: changes arrive only through pull requests whose five checks
+and `develop`: changes arrive only through pull requests whose six checks
 pass, and the branches cannot be deleted or force-pushed.
 
 ```bash

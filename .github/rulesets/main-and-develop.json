@@ -30,7 +30,8 @@
           { "context": "Types and tests" },
           { "context": "DVC pipeline is up to date" },
           { "context": "Service image" },
-          {"context": "Helm chart"}
+          {"context": "Helm chart"},
+          {"context": "Airflow DAG"}
         ]
       }
     }
