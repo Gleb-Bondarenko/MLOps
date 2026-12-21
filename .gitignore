@@ -46,3 +46,6 @@ profiling/
 
 # Working folder of the training container
 train-run/
+
+# The lab folder of the Airflow intake: plates, archive, reports
+airflow/lab/

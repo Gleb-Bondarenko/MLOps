@@ -65,6 +65,14 @@ line-ending = "lf"
 [tool.ty.environment]
 python-version = "3.13"
 
+[[tool.ty.overrides]]
+# Airflow runs in its own image and is not a project dependency, so its
+# imports cannot be resolved here; the "Airflow DAG" job of CI checks them.
+include = ["airflow/dags/**"]
+
+[tool.ty.overrides.rules]
+import-not-found = "ignore"
+
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 
